@@ -1,0 +1,20 @@
+{
+	"folders": [
+		{
+			"name": "spring-bluff",
+			"path": "server/spring-bluff"
+		},
+		{
+			"name": "react-bluff",
+			"path": "client/react-bluff"
+		},
+		{
+			"name": "bluff",
+			"path": "."
+		}
+	],
+	"settings": {
+		"java.configuration.updateBuildConfiguration": "automatic",
+		"java.import.maven.enabled": true
+	}
+}

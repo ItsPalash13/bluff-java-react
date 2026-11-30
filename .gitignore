@@ -1,0 +1,16 @@
+# Java / Spring
+**/target/
+**/.idea/
+**/*.iml
+
+# Node / React
+**/node_modules/
+**/.nodeenv/
+**/dist/
+**/.env
+**/.env.*
+!**/.env.example
+
+# OS / IDE
+.DS_Store
+Thumbs.db
