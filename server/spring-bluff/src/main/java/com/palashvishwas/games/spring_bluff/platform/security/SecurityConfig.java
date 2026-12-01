@@ -7,8 +7,10 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.config.Customizer;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
@@ -20,8 +22,16 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
+/**
+ * Spring Security filter chain: authentication + coarse HTTP access.
+ * <p>
+ * {@code @EnableMethodSecurity} enables {@code @PreAuthorize} on controllers (e.g. room
+ * endpoints via {@code @roomSecurity}). Fine-grained / contextual RBAC lives in the
+ * authorization module + feature permission services — not as login-time authorities.
+ */
 @Configuration
 @EnableWebSecurity
+@EnableMethodSecurity
 public class SecurityConfig {
 
 	@Bean
@@ -31,8 +41,9 @@ public class SecurityConfig {
 			AuthenticationFailureHandler failureHandler,
 			LogoutSuccessHandler logoutHandler) throws Exception {
 		http
-				.csrf(csrf -> csrf.disable())
+				.csrf(AbstractHttpConfigurer::disable)
 				.cors(Customizer.withDefaults())
+				// Coarse gate only: must be logged in. Permission checks are @PreAuthorize / use cases.
 				.authorizeHttpRequests(auth -> auth
 						.requestMatchers(HttpMethod.POST, "/api/auth/signup", "/api/auth/login").permitAll()
 						.requestMatchers("/h2-console/**").permitAll()

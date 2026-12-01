@@ -1,0 +1,10 @@
+package com.palashvishwas.games.spring_bluff.room.application.port.in;
+
+import java.util.List;
+
+import com.palashvishwas.games.spring_bluff.room.application.result.RoomView;
+
+public interface ListRoomsUseCase {
+
+	List<RoomView> listFor(Long actorUserId);
+}
