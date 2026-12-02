@@ -4,8 +4,16 @@ Language for the Bluff multiplayer card game platform (lobby, accounts, access).
 
 ## Language
 
+**Actor**:
+Whoever is performing an action in the system: a registered **User** or an **anonymous visitor**.
+_Avoid_: Principal (Spring term), account, player (when you mean the global identity)
+
+**Anonymous visitor**:
+A person with no account, identified by a server-issued anonymous id that lasts for one browser session.
+_Avoid_: Guest user, temporary user, fake user
+
 **User**:
-A person with an account who can sign in and act in the system.
+A person with an account who can sign in.
 _Avoid_: Account (when you mean the person), player (when you mean the global identity)
 
 **Room**:
@@ -25,7 +33,7 @@ A named grant set in the permission catalog. May be global (**Global role**) or 
 _Avoid_: Authority (Spring term) as the domain word
 
 **Global role**:
-A **Role** assigned to a **User** for the whole system (for example `USER`, `SUPER_ADMIN`).
+A **Role** that grants **Permissions** for the whole system. Assigned to a **User**, or implied by **Actor** kind for an **anonymous visitor** (for example `USER`, `SUPER_ADMIN`, `ANONYMOUS`).
 
 **Room membership role**:
-A **Role** a **User** holds only inside a specific **Room** (for example `PLAYER`, `ROOM_ADMIN`, `SPECTATOR`).
+A **Role** an **Actor** holds only inside a specific **Room** (for example `PLAYER`, `ROOM_ADMIN`, `SPECTATOR`).

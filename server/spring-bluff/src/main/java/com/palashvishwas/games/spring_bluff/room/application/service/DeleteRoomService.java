@@ -30,7 +30,7 @@ public class DeleteRoomService implements DeleteRoomUseCase {
 	@Override
 	@Transactional
 	public void delete(RoomActorCommand command) {
-		roomPermissionService.requireGlobal(command.actorUserId(), PermissionCodes.DELETE_ROOMS);
+		roomPermissionService.requireGlobal(command.actor(), PermissionCodes.DELETE_ROOMS);
 		Room room = roomRepository.findById(command.roomId())
 				.orElseThrow(() -> new NotFoundException("Room not found"));
 		roomMemberRepository.deleteByRoomId(room.getId());

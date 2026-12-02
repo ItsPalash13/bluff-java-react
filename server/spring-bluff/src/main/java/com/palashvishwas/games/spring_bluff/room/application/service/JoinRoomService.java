@@ -44,14 +44,14 @@ public class JoinRoomService implements JoinRoomUseCase {
 	}
 
 	private RoomView join(RoomActorCommand command, String permission, RoomMemberRole role) {
-		roomPermissionService.requireGlobal(command.actorUserId(), permission);
+		roomPermissionService.requireGlobal(command.actor(), permission);
 		Room room = roomRepository.findById(command.roomId())
 				.orElseThrow(() -> new NotFoundException("Room not found"));
 		room.ensureJoinable();
-		if (roomMemberRepository.existsByRoomIdAndUserId(room.getId(), command.actorUserId())) {
+		if (roomMemberRepository.existsByRoomIdAndActor(room.getId(), command.actor())) {
 			throw new ConflictException("Already in this room");
 		}
-		roomMemberRepository.save(RoomMember.join(room.getId(), command.actorUserId(), role));
+		roomMemberRepository.save(RoomMember.join(room.getId(), command.actor(), role));
 		return RoomView.from(room);
 	}
 }

@@ -2,6 +2,7 @@ package com.palashvishwas.games.spring_bluff.room.adapter.out.persistence;
 
 import java.time.Instant;
 
+import com.palashvishwas.games.spring_bluff.actor.domain.ActorType;
 import com.palashvishwas.games.spring_bluff.room.domain.model.RoomStatus;
 
 import jakarta.persistence.Column;
@@ -27,8 +28,12 @@ public class RoomJpaEntity {
 	@Column(nullable = false)
 	private String name;
 
-	@Column(name = "admin_user_id", nullable = false)
-	private Long adminUserId;
+	@Enumerated(EnumType.STRING)
+	@Column(name = "admin_actor_type", nullable = false, length = 16)
+	private ActorType adminActorType;
+
+	@Column(name = "admin_actor_id", nullable = false, length = 64)
+	private String adminActorId;
 
 	@Column(nullable = false)
 	private boolean locked;
@@ -50,7 +55,8 @@ public class RoomJpaEntity {
 			Long id,
 			String code,
 			String name,
-			Long adminUserId,
+			ActorType adminActorType,
+			String adminActorId,
 			boolean locked,
 			RoomStatus status,
 			Instant createdAt,
@@ -58,7 +64,8 @@ public class RoomJpaEntity {
 		this.id = id;
 		this.code = code;
 		this.name = name;
-		this.adminUserId = adminUserId;
+		this.adminActorType = adminActorType;
+		this.adminActorId = adminActorId;
 		this.locked = locked;
 		this.status = status;
 		this.createdAt = createdAt;
@@ -77,8 +84,12 @@ public class RoomJpaEntity {
 		return name;
 	}
 
-	Long getAdminUserId() {
-		return adminUserId;
+	ActorType getAdminActorType() {
+		return adminActorType;
+	}
+
+	String getAdminActorId() {
+		return adminActorId;
 	}
 
 	boolean isLocked() {

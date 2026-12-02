@@ -5,6 +5,7 @@ import java.util.Optional;
 
 import org.springframework.stereotype.Repository;
 
+import com.palashvishwas.games.spring_bluff.actor.domain.Actor;
 import com.palashvishwas.games.spring_bluff.room.application.port.out.RoomMemberRepository;
 import com.palashvishwas.games.spring_bluff.room.domain.model.RoomMember;
 
@@ -23,18 +24,19 @@ public class RoomMemberPersistenceAdapter implements RoomMemberRepository {
 	}
 
 	@Override
-	public Optional<RoomMember> findByRoomIdAndUserId(Long roomId, Long userId) {
-		return repository.findByRoomIdAndUserId(roomId, userId).map(RoomMapper::toDomain);
+	public Optional<RoomMember> findByRoomIdAndActor(Long roomId, Actor actor) {
+		return repository.findByRoomIdAndActorTypeAndActorId(roomId, actor.type(), actor.id())
+				.map(RoomMapper::toDomain);
 	}
 
 	@Override
-	public boolean existsByRoomIdAndUserId(Long roomId, Long userId) {
-		return repository.existsByRoomIdAndUserId(roomId, userId);
+	public boolean existsByRoomIdAndActor(Long roomId, Actor actor) {
+		return repository.existsByRoomIdAndActorTypeAndActorId(roomId, actor.type(), actor.id());
 	}
 
 	@Override
-	public void deleteByRoomIdAndUserId(Long roomId, Long userId) {
-		repository.deleteByRoomIdAndUserId(roomId, userId);
+	public void deleteByRoomIdAndActor(Long roomId, Actor actor) {
+		repository.deleteByRoomIdAndActorTypeAndActorId(roomId, actor.type(), actor.id());
 	}
 
 	@Override

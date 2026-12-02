@@ -14,6 +14,7 @@ import org.springframework.security.config.annotation.web.configurers.AbstractHt
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
 import org.springframework.security.web.authentication.AuthenticationFailureHandler;
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
@@ -22,12 +23,17 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
+import com.palashvishwas.games.spring_bluff.actor.adapter.in.web.AnonymousIdentityFilter;
+import com.palashvishwas.games.spring_bluff.actor.config.IdentityProperties;
+import com.palashvishwas.games.spring_bluff.actor.domain.IdentityMode;
+
 /**
  * Spring Security filter chain: authentication + coarse HTTP access.
  * <p>
  * {@code @EnableMethodSecurity} enables {@code @PreAuthorize} on controllers (e.g. room
  * endpoints via {@code @roomSecurity}). Fine-grained / contextual RBAC lives in the
  * authorization module + feature permission services — not as login-time authorities.
+ * Identity mode decides whether anonymous Actors are admitted at the edge.
  */
 @Configuration
 @EnableWebSecurity
@@ -39,25 +45,47 @@ public class SecurityConfig {
 			HttpSecurity http,
 			AuthenticationSuccessHandler successHandler,
 			AuthenticationFailureHandler failureHandler,
-			LogoutSuccessHandler logoutHandler) throws Exception {
+			LogoutSuccessHandler logoutHandler,
+			IdentityProperties identityProperties) throws Exception {
+		IdentityMode mode = identityProperties.getMode();
+
 		http
 				.csrf(AbstractHttpConfigurer::disable)
 				.cors(Customizer.withDefaults())
-				// Coarse gate only: must be logged in. Permission checks are @PreAuthorize / use cases.
-				.authorizeHttpRequests(auth -> auth
-						.requestMatchers(HttpMethod.POST, "/api/auth/signup", "/api/auth/login").permitAll()
-						.requestMatchers("/h2-console/**").permitAll()
-						.anyRequest().authenticated())
+				.authorizeHttpRequests(auth -> {
+					auth.requestMatchers("/h2-console/**").permitAll();
+					auth.requestMatchers(HttpMethod.GET, "/api/actor/me").permitAll();
+					if (identityProperties.allowsRegisteredAuth()) {
+						auth.requestMatchers(HttpMethod.POST, "/api/auth/signup", "/api/auth/login").permitAll();
+					} else {
+						auth.requestMatchers("/api/auth/**").denyAll();
+					}
+					if (mode == IdentityMode.AUTHENTICATED) {
+						auth.anyRequest().authenticated();
+					} else {
+						auth.anyRequest().permitAll();
+					}
+				})
 				.headers(headers -> headers.frameOptions(frame -> frame.sameOrigin()))
 				.exceptionHandling(ex -> ex
-						.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
-				.formLogin(form -> form
-						.loginProcessingUrl("/api/auth/login")
-						.successHandler(successHandler)
-						.failureHandler(failureHandler))
-				.logout(logout -> logout
-						.logoutUrl("/api/auth/logout")
-						.logoutSuccessHandler(logoutHandler));
+						.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)));
+
+		if (identityProperties.allowsRegisteredAuth()) {
+			http.formLogin(form -> form
+					.loginProcessingUrl("/api/auth/login")
+					.successHandler(successHandler)
+					.failureHandler(failureHandler))
+					.logout(logout -> logout
+							.logoutUrl("/api/auth/logout")
+							.logoutSuccessHandler(logoutHandler));
+		} else {
+			http.formLogin(AbstractHttpConfigurer::disable)
+					.logout(AbstractHttpConfigurer::disable);
+		}
+
+		if (identityProperties.allowsAnonymous()) {
+			http.addFilterAfter(new AnonymousIdentityFilter(identityProperties), AnonymousAuthenticationFilter.class);
+		}
 
 		return http.build();
 	}

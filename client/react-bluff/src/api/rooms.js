@@ -28,11 +28,11 @@ export function unlockRoom(roomCode) {
   return api(`/api/rooms/${encodeURIComponent(roomCode)}/unlock`, { method: 'POST' })
 }
 
-export function removePlayer(roomCode, userId) {
+export function removePlayer(roomCode, { actorType, actorId }) {
   return api(`/api/rooms/${encodeURIComponent(roomCode)}/remove-player`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ userId }),
+    body: JSON.stringify({ actorType, actorId }),
   })
 }
 

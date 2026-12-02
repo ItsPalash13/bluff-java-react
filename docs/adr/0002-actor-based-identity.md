@@ -1,0 +1,3 @@
+# Actor is the shared application identity; User stays the account
+
+Room membership and shared use cases used to key everything on a User id, which blocked anonymous play without fake User rows. We decided application identity is an Actor (UserActor or AnonymousActor). User remains the account aggregate for signup, credentials, and user-only ops. Authorization still uses the catalog: users via user–role rows, anonymous visitors via an implied ANONYMOUS role. Room admin and membership store actor type plus actor id so user 42 and anonymous 42 never collide. Identity mode (AUTHENTICATED / ANONYMOUS / OPTIONAL) only changes how the web edge resolves the current Actor and whether signup/login are exposed.

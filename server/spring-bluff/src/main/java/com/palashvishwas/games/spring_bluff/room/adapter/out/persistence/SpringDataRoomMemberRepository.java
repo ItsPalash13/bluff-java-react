@@ -5,13 +5,18 @@ import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 
+import com.palashvishwas.games.spring_bluff.actor.domain.ActorType;
+
 interface SpringDataRoomMemberRepository extends JpaRepository<RoomMemberJpaEntity, Long> {
 
-	Optional<RoomMemberJpaEntity> findByRoomIdAndUserId(Long roomId, Long userId);
+	Optional<RoomMemberJpaEntity> findByRoomIdAndActorTypeAndActorId(
+			Long roomId,
+			ActorType actorType,
+			String actorId);
 
-	boolean existsByRoomIdAndUserId(Long roomId, Long userId);
+	boolean existsByRoomIdAndActorTypeAndActorId(Long roomId, ActorType actorType, String actorId);
 
-	void deleteByRoomIdAndUserId(Long roomId, Long userId);
+	void deleteByRoomIdAndActorTypeAndActorId(Long roomId, ActorType actorType, String actorId);
 
 	List<RoomMemberJpaEntity> findByRoomId(Long roomId);
 

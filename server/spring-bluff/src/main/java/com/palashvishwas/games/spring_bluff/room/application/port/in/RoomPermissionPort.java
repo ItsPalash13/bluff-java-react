@@ -1,24 +1,22 @@
 package com.palashvishwas.games.spring_bluff.room.application.port.in;
 
+import com.palashvishwas.games.spring_bluff.actor.domain.Actor;
 import com.palashvishwas.games.spring_bluff.platform.exception.ForbiddenException;
 
-/**
- * Room-scoped and global permission checks used by use cases and security adapters.
- */
 public interface RoomPermissionPort {
 
-	boolean hasInRoom(Long userId, Long roomId, String permission);
+	boolean hasInRoom(Actor actor, Long roomId, String permission);
 
-	boolean hasGlobal(Long userId, String permission);
+	boolean hasGlobal(Actor actor, String permission);
 
-	default void requireInRoom(Long userId, Long roomId, String permission) {
-		if (!hasInRoom(userId, roomId, permission)) {
+	default void requireInRoom(Actor actor, Long roomId, String permission) {
+		if (!hasInRoom(actor, roomId, permission)) {
 			throw new ForbiddenException("Not allowed: " + permission);
 		}
 	}
 
-	default void requireGlobal(Long userId, String permission) {
-		if (!hasGlobal(userId, permission)) {
+	default void requireGlobal(Actor actor, String permission) {
+		if (!hasGlobal(actor, permission)) {
 			throw new ForbiddenException("Not allowed: " + permission);
 		}
 	}

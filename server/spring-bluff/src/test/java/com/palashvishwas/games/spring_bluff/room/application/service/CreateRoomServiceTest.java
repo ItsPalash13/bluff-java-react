@@ -15,6 +15,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import com.palashvishwas.games.spring_bluff.actor.domain.UserActor;
 import com.palashvishwas.games.spring_bluff.authorization.domain.PermissionCodes;
 import com.palashvishwas.games.spring_bluff.platform.exception.ForbiddenException;
 import com.palashvishwas.games.spring_bluff.room.application.command.CreateRoomCommand;
@@ -46,33 +47,35 @@ class CreateRoomServiceTest {
 
 	@Test
 	void createPersistsRoomAndAdminMembership() {
+		UserActor actor = UserActor.of(42L);
 		when(roomCodeGenerator.next()).thenReturn("ABCDEF");
 		when(roomRepository.existsByCode("ABCDEF")).thenReturn(false);
-		Room saved = Room.restore(10L, "ABCDEF", "ABCDEF", 42L, false,
+		Room saved = Room.restore(10L, "ABCDEF", "ABCDEF", actor, false,
 				RoomStatus.OPEN,
 				java.time.Instant.parse("2026-01-01T00:00:00Z"),
 				java.time.Instant.parse("2026-01-01T00:00:00Z"));
 		when(roomRepository.save(any(Room.class))).thenReturn(saved);
 
-		RoomView view = service.create(new CreateRoomCommand(42L));
+		RoomView view = service.create(new CreateRoomCommand(actor));
 
 		assertThat(view.id()).isEqualTo(10L);
 		assertThat(view.code()).isEqualTo("ABCDEF");
-		verify(roomPermissionService).requireGlobal(42L, PermissionCodes.CREATE_ROOM);
+		verify(roomPermissionService).requireGlobal(actor, PermissionCodes.CREATE_ROOM);
 
 		ArgumentCaptor<RoomMember> memberCaptor = ArgumentCaptor.forClass(RoomMember.class);
 		verify(roomMemberRepository).save(memberCaptor.capture());
 		assertThat(memberCaptor.getValue().getRole()).isEqualTo(RoomMemberRole.ROOM_ADMIN);
-		assertThat(memberCaptor.getValue().getUserId()).isEqualTo(42L);
+		assertThat(memberCaptor.getValue().getActor()).isEqualTo(actor);
 		assertThat(memberCaptor.getValue().getRoomId()).isEqualTo(10L);
 	}
 
 	@Test
 	void createDeniedWithoutPermission() {
+		UserActor actor = UserActor.of(42L);
 		doThrow(new ForbiddenException("Not allowed"))
-				.when(roomPermissionService).requireGlobal(eq(42L), eq(PermissionCodes.CREATE_ROOM));
+				.when(roomPermissionService).requireGlobal(eq(actor), eq(PermissionCodes.CREATE_ROOM));
 
-		assertThatThrownBy(() -> service.create(new CreateRoomCommand(42L)))
+		assertThatThrownBy(() -> service.create(new CreateRoomCommand(actor)))
 				.isInstanceOf(ForbiddenException.class);
 	}
 }

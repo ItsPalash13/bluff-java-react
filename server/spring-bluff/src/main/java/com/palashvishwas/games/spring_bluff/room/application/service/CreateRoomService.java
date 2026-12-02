@@ -35,11 +35,11 @@ public class CreateRoomService implements CreateRoomUseCase {
 	@Override
 	@Transactional
 	public RoomView create(CreateRoomCommand command) {
-		roomPermissionService.requireGlobal(command.actorUserId(), PermissionCodes.CREATE_ROOM);
+		roomPermissionService.requireGlobal(command.actor(), PermissionCodes.CREATE_ROOM);
 
 		String code = nextUniqueCode();
-		Room saved = roomRepository.save(Room.create(code, command.actorUserId()));
-		roomMemberRepository.save(RoomMember.join(saved.getId(), command.actorUserId(), RoomMemberRole.ROOM_ADMIN));
+		Room saved = roomRepository.save(Room.create(code, command.actor()));
+		roomMemberRepository.save(RoomMember.join(saved.getId(), command.actor(), RoomMemberRole.ROOM_ADMIN));
 		return RoomView.from(saved);
 	}
 

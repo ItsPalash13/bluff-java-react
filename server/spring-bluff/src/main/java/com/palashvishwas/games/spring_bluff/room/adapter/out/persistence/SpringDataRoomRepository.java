@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import com.palashvishwas.games.spring_bluff.actor.domain.ActorType;
 import com.palashvishwas.games.spring_bluff.room.domain.model.RoomStatus;
 
 interface SpringDataRoomRepository extends JpaRepository<RoomJpaEntity, Long> {
@@ -22,8 +23,13 @@ interface SpringDataRoomRepository extends JpaRepository<RoomJpaEntity, Long> {
 			where r.status = :status
 			  and exists (
 			    select m from RoomMemberJpaEntity m
-			    where m.roomId = r.id and m.userId = :userId
+			    where m.roomId = r.id
+			      and m.actorType = :actorType
+			      and m.actorId = :actorId
 			  )
 			""")
-	List<RoomJpaEntity> findOpenByMemberUserId(@Param("status") RoomStatus status, @Param("userId") Long userId);
+	List<RoomJpaEntity> findOpenByMember(
+			@Param("status") RoomStatus status,
+			@Param("actorType") ActorType actorType,
+			@Param("actorId") String actorId);
 }

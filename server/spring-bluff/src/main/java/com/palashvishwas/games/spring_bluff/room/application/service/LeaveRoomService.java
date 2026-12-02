@@ -29,12 +29,12 @@ public class LeaveRoomService implements LeaveRoomUseCase {
 	@Override
 	@Transactional
 	public void leave(RoomActorCommand command) {
-		roomPermissionService.requireInRoom(command.actorUserId(), command.roomId(), PermissionCodes.LEAVE_ROOM);
+		roomPermissionService.requireInRoom(command.actor(), command.roomId(), PermissionCodes.LEAVE_ROOM);
 		roomRepository.findById(command.roomId())
 				.orElseThrow(() -> new NotFoundException("Room not found"));
-		if (!roomMemberRepository.existsByRoomIdAndUserId(command.roomId(), command.actorUserId())) {
+		if (!roomMemberRepository.existsByRoomIdAndActor(command.roomId(), command.actor())) {
 			throw new NotFoundException("Not a member of this room");
 		}
-		roomMemberRepository.deleteByRoomIdAndUserId(command.roomId(), command.actorUserId());
+		roomMemberRepository.deleteByRoomIdAndActor(command.roomId(), command.actor());
 	}
 }

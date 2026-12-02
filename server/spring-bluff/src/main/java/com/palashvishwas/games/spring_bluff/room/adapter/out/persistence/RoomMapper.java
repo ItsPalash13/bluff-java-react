@@ -1,5 +1,6 @@
 package com.palashvishwas.games.spring_bluff.room.adapter.out.persistence;
 
+import com.palashvishwas.games.spring_bluff.actor.domain.Actor;
 import com.palashvishwas.games.spring_bluff.room.domain.model.Room;
 import com.palashvishwas.games.spring_bluff.room.domain.model.RoomMember;
 
@@ -9,11 +10,13 @@ final class RoomMapper {
 	}
 
 	static RoomJpaEntity toEntity(Room room) {
+		Actor admin = room.getAdmin();
 		return new RoomJpaEntity(
 				room.getId(),
 				room.getCode(),
 				room.getName(),
-				room.getAdminUserId(),
+				admin.type(),
+				admin.id(),
 				room.isLocked(),
 				room.getStatus(),
 				room.getCreatedAt(),
@@ -25,7 +28,7 @@ final class RoomMapper {
 				entity.getId(),
 				entity.getCode(),
 				entity.getName(),
-				entity.getAdminUserId(),
+				Actor.of(entity.getAdminActorType(), entity.getAdminActorId()),
 				entity.isLocked(),
 				entity.getStatus(),
 				entity.getCreatedAt(),
@@ -33,10 +36,12 @@ final class RoomMapper {
 	}
 
 	static RoomMemberJpaEntity toEntity(RoomMember member) {
+		Actor actor = member.getActor();
 		return new RoomMemberJpaEntity(
 				member.getId(),
 				member.getRoomId(),
-				member.getUserId(),
+				actor.type(),
+				actor.id(),
 				member.getRole(),
 				member.getJoinedAt());
 	}
@@ -45,7 +50,7 @@ final class RoomMapper {
 		return RoomMember.restore(
 				entity.getId(),
 				entity.getRoomId(),
-				entity.getUserId(),
+				Actor.of(entity.getActorType(), entity.getActorId()),
 				entity.getRole(),
 				entity.getJoinedAt());
 	}

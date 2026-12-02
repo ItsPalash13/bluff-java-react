@@ -3,6 +3,7 @@ package com.palashvishwas.games.spring_bluff.room.application.port.out;
 import java.util.List;
 import java.util.Optional;
 
+import com.palashvishwas.games.spring_bluff.actor.domain.Actor;
 import com.palashvishwas.games.spring_bluff.room.domain.model.Room;
 
 public interface RoomRepository {
@@ -17,5 +18,5 @@ public interface RoomRepository {
 
 	List<Room> findAllOpen();
 
-	List<Room> findOpenByMemberUserId(Long userId);
+	List<Room> findOpenByMember(Actor actor);
 }

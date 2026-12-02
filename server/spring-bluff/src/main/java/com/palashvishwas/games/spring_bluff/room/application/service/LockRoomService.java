@@ -25,21 +25,18 @@ public class LockRoomService implements LockRoomUseCase {
 	@Override
 	@Transactional
 	public RoomView lock(RoomActorCommand command) {
-		roomPermissionService.requireInRoom(command.actorUserId(), command.roomId(), PermissionCodes.LOCK_ROOM);
-		Room room = requireRoom(command.roomId());
+		roomPermissionService.requireInRoom(command.actor(), command.roomId(), PermissionCodes.LOCK_ROOM);
+		Room room = roomRepository.findById(command.roomId())
+				.orElseThrow(() -> new NotFoundException("Room not found"));
 		return RoomView.from(roomRepository.save(room.lock()));
 	}
 
 	@Override
 	@Transactional
 	public RoomView unlock(RoomActorCommand command) {
-		roomPermissionService.requireInRoom(command.actorUserId(), command.roomId(), PermissionCodes.UNLOCK_ROOM);
-		Room room = requireRoom(command.roomId());
-		return RoomView.from(roomRepository.save(room.unlock()));
-	}
-
-	private Room requireRoom(Long roomId) {
-		return roomRepository.findById(roomId)
+		roomPermissionService.requireInRoom(command.actor(), command.roomId(), PermissionCodes.UNLOCK_ROOM);
+		Room room = roomRepository.findById(command.roomId())
 				.orElseThrow(() -> new NotFoundException("Room not found"));
+		return RoomView.from(roomRepository.save(room.unlock()));
 	}
 }

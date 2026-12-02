@@ -3,6 +3,7 @@ package com.palashvishwas.games.spring_bluff.room.application.service;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.palashvishwas.games.spring_bluff.actor.domain.Actor;
 import com.palashvishwas.games.spring_bluff.authorization.application.port.in.AuthorizationChecker;
 import com.palashvishwas.games.spring_bluff.room.application.port.in.RoomPermissionPort;
 import com.palashvishwas.games.spring_bluff.room.application.port.out.RoomMemberRepository;
@@ -30,19 +31,17 @@ public class RoomPermissionService implements RoomPermissionPort {
 
 	@Override
 	@Transactional(readOnly = true)
-	public boolean hasInRoom(Long userId, Long roomId, String permission) {
-		// Contextual: ROOM_ADMIN in room A does not grant the same permission in room B.
-		String roomRole = roomMemberRepository.findByRoomIdAndUserId(roomId, userId)
+	public boolean hasInRoom(Actor actor, Long roomId, String permission) {
+		String roomRole = roomMemberRepository.findByRoomIdAndActor(roomId, actor)
 				.map(RoomMember::getRole)
 				.map(Enum::name)
 				.orElse(null);
-		return authorizationChecker.hasPermission(userId, roomRole, permission);
+		return authorizationChecker.hasPermission(actor, roomRole, permission);
 	}
 
 	@Override
 	@Transactional(readOnly = true)
-	public boolean hasGlobal(Long userId, String permission) {
-		// No membership lookup - e.g. CREATE_ROOM / DELETE_ROOMS from global roles.
-		return authorizationChecker.hasGlobal(userId, permission);
+	public boolean hasGlobal(Actor actor, String permission) {
+		return authorizationChecker.hasGlobal(actor, permission);
 	}
 }

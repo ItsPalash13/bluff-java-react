@@ -2,11 +2,11 @@ package com.palashvishwas.games.spring_bluff.room.adapter.in.security;
 
 import java.util.Optional;
 
-import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Component;
 
+import com.palashvishwas.games.spring_bluff.actor.application.port.in.CurrentActor;
+import com.palashvishwas.games.spring_bluff.actor.domain.Actor;
 import com.palashvishwas.games.spring_bluff.authorization.domain.PermissionCodes;
-import com.palashvishwas.games.spring_bluff.room.adapter.in.web.CurrentUserResolver;
 import com.palashvishwas.games.spring_bluff.room.adapter.in.web.RoomCodeResolver;
 import com.palashvishwas.games.spring_bluff.room.application.port.in.RoomPermissionPort;
 
@@ -14,76 +14,74 @@ import com.palashvishwas.games.spring_bluff.room.application.port.in.RoomPermiss
  * Spring Security method-security adapter for room HTTP endpoints.
  * <p>
  * Used from {@code @PreAuthorize("@roomSecurity.can...(authentication, #roomCode)")} SpEL.
- * Turns the authenticated principal (+ path room code) into userId/roomId, then asks
- * {@link RoomPermissionPort}. Bridge between Spring Security's request gate and domain
- * RBAC - not catalog logic or GrantedAuthority lists for per-room roles.
+ * Resolves the current {@link Actor}, then asks {@link RoomPermissionPort}.
  */
 @Component("roomSecurity")
 public class RoomSecurity {
 
-	private final CurrentUserResolver currentUserResolver;
+	private final CurrentActor currentActor;
 	private final RoomCodeResolver roomCodeResolver;
 	private final RoomPermissionPort roomPermissions;
 
 	public RoomSecurity(
-			CurrentUserResolver currentUserResolver,
+			CurrentActor currentActor,
 			RoomCodeResolver roomCodeResolver,
 			RoomPermissionPort roomPermissions) {
-		this.currentUserResolver = currentUserResolver;
+		this.currentActor = currentActor;
 		this.roomCodeResolver = roomCodeResolver;
 		this.roomPermissions = roomPermissions;
 	}
 
-	public boolean canCreateRoom(Authentication authentication) {
-		return roomPermissions.hasGlobal(userId(authentication), PermissionCodes.CREATE_ROOM);
+	public boolean canCreateRoom() {
+		return roomPermissions.hasGlobal(currentActor.requireActor(), PermissionCodes.CREATE_ROOM);
 	}
 
-	public boolean canListRooms(Authentication authentication) {
-		return authentication != null && authentication.isAuthenticated();
+	public boolean canListRooms() {
+		try {
+			currentActor.requireActor();
+			return true;
+		} catch (RuntimeException ex) {
+			return false;
+		}
 	}
 
-	public boolean canJoinRoom(Authentication authentication, String roomCode) {
+	public boolean canJoinRoom(String roomCode) {
 		return roomCodeResolver.findRoomId(roomCode).isPresent()
-				&& roomPermissions.hasGlobal(userId(authentication), PermissionCodes.JOIN_ROOM);
+				&& roomPermissions.hasGlobal(currentActor.requireActor(), PermissionCodes.JOIN_ROOM);
 	}
 
-	public boolean canSpectateRoom(Authentication authentication, String roomCode) {
+	public boolean canSpectateRoom(String roomCode) {
 		return roomCodeResolver.findRoomId(roomCode).isPresent()
-				&& roomPermissions.hasGlobal(userId(authentication), PermissionCodes.JOIN_ROOM_AS_SPECTATOR);
+				&& roomPermissions.hasGlobal(currentActor.requireActor(), PermissionCodes.JOIN_ROOM_AS_SPECTATOR);
 	}
 
-	public boolean canLeaveRoom(Authentication authentication, String roomCode) {
-		return hasInRoomPermission(authentication, roomCode, PermissionCodes.LEAVE_ROOM);
+	public boolean canLeaveRoom(String roomCode) {
+		return hasInRoomPermission(roomCode, PermissionCodes.LEAVE_ROOM);
 	}
 
-	public boolean canLockRoom(Authentication authentication, String roomCode) {
-		return hasInRoomPermission(authentication, roomCode, PermissionCodes.LOCK_ROOM);
+	public boolean canLockRoom(String roomCode) {
+		return hasInRoomPermission(roomCode, PermissionCodes.LOCK_ROOM);
 	}
 
-	public boolean canUnlockRoom(Authentication authentication, String roomCode) {
-		return hasInRoomPermission(authentication, roomCode, PermissionCodes.UNLOCK_ROOM);
+	public boolean canUnlockRoom(String roomCode) {
+		return hasInRoomPermission(roomCode, PermissionCodes.UNLOCK_ROOM);
 	}
 
-	public boolean canRemovePlayer(Authentication authentication, String roomCode) {
-		return hasInRoomPermission(authentication, roomCode, PermissionCodes.REMOVE_PLAYER);
+	public boolean canRemovePlayer(String roomCode) {
+		return hasInRoomPermission(roomCode, PermissionCodes.REMOVE_PLAYER);
 	}
 
-	public boolean canDeleteRoom(Authentication authentication, String roomCode) {
+	public boolean canDeleteRoom(String roomCode) {
 		return roomCodeResolver.findRoomId(roomCode).isPresent()
-				&& roomPermissions.hasGlobal(userId(authentication), PermissionCodes.DELETE_ROOMS);
+				&& roomPermissions.hasGlobal(currentActor.requireActor(), PermissionCodes.DELETE_ROOMS);
 	}
 
-	private boolean hasInRoomPermission(Authentication authentication, String roomCode, String permission) {
+	private boolean hasInRoomPermission(String roomCode, String permission) {
 		Optional<Long> roomId = roomCodeResolver.findRoomId(roomCode);
 		if (roomId.isEmpty()) {
 			return false;
 		}
-		Long actorUserId = userId(authentication);
-		Long resolvedRoomId = roomId.get();
-		return roomPermissions.hasInRoom(actorUserId, resolvedRoomId, permission);
-	}
-
-	private Long userId(Authentication authentication) {
-		return currentUserResolver.requireUserId(authentication);
+		Actor actor = currentActor.requireActor();
+		return roomPermissions.hasInRoom(actor, roomId.get(), permission);
 	}
 }

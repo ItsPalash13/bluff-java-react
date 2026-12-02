@@ -1,4 +1,6 @@
 package com.palashvishwas.games.spring_bluff.room.application.command;
 
-public record RoomActorCommand(Long roomId, Long actorUserId) {
+import com.palashvishwas.games.spring_bluff.actor.domain.Actor;
+
+public record RoomActorCommand(Long roomId, Actor actor) {
 }

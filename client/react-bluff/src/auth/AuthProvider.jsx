@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import * as authApi from '../api/auth'
+import { allowsRegisteredAuth } from '../config'
 import { AuthContext } from './auth-context'
 
 export function AuthProvider({ children }) {
@@ -8,6 +9,12 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     let active = true
+    if (!allowsRegisteredAuth) {
+      setReady(true)
+      return () => {
+        active = false
+      }
+    }
     authApi
       .session()
       .then((sessionUser) => {

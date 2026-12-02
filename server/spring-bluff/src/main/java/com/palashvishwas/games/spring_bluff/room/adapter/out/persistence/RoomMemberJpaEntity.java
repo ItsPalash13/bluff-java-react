@@ -2,6 +2,7 @@ package com.palashvishwas.games.spring_bluff.room.adapter.out.persistence;
 
 import java.time.Instant;
 
+import com.palashvishwas.games.spring_bluff.actor.domain.ActorType;
 import com.palashvishwas.games.spring_bluff.room.domain.model.RoomMemberRole;
 
 import jakarta.persistence.Column;
@@ -15,7 +16,9 @@ import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 
 @Entity
-@Table(name = "room_members", uniqueConstraints = @UniqueConstraint(columnNames = { "room_id", "user_id" }))
+@Table(
+		name = "room_members",
+		uniqueConstraints = @UniqueConstraint(columnNames = { "room_id", "actor_type", "actor_id" }))
 public class RoomMemberJpaEntity {
 
 	@Id
@@ -25,8 +28,12 @@ public class RoomMemberJpaEntity {
 	@Column(name = "room_id", nullable = false)
 	private Long roomId;
 
-	@Column(name = "user_id", nullable = false)
-	private Long userId;
+	@Enumerated(EnumType.STRING)
+	@Column(name = "actor_type", nullable = false, length = 16)
+	private ActorType actorType;
+
+	@Column(name = "actor_id", nullable = false, length = 64)
+	private String actorId;
 
 	@Enumerated(EnumType.STRING)
 	@Column(name = "role_code", nullable = false, length = 32)
@@ -38,10 +45,17 @@ public class RoomMemberJpaEntity {
 	protected RoomMemberJpaEntity() {
 	}
 
-	RoomMemberJpaEntity(Long id, Long roomId, Long userId, RoomMemberRole role, Instant joinedAt) {
+	RoomMemberJpaEntity(
+			Long id,
+			Long roomId,
+			ActorType actorType,
+			String actorId,
+			RoomMemberRole role,
+			Instant joinedAt) {
 		this.id = id;
 		this.roomId = roomId;
-		this.userId = userId;
+		this.actorType = actorType;
+		this.actorId = actorId;
 		this.role = role;
 		this.joinedAt = joinedAt;
 	}
@@ -54,8 +68,12 @@ public class RoomMemberJpaEntity {
 		return roomId;
 	}
 
-	Long getUserId() {
-		return userId;
+	ActorType getActorType() {
+		return actorType;
+	}
+
+	String getActorId() {
+		return actorId;
 	}
 
 	RoomMemberRole getRole() {

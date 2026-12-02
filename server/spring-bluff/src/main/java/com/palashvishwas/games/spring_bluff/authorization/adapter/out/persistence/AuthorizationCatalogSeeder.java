@@ -62,6 +62,7 @@ public class AuthorizationCatalogSeeder implements ApplicationRunner {
 
 	private void seedRoles() {
 		ensureRole(RoleCodes.USER, RoleScope.GLOBAL);
+		ensureRole(RoleCodes.ANONYMOUS, RoleScope.GLOBAL);
 		ensureRole(RoleCodes.SUPER_ADMIN, RoleScope.GLOBAL);
 		ensureRole(RoleCodes.PLAYER, RoleScope.ROOM);
 		ensureRole(RoleCodes.SPECTATOR, RoleScope.ROOM);
@@ -75,11 +76,13 @@ public class AuthorizationCatalogSeeder implements ApplicationRunner {
 	}
 
 	private void seedGrants() {
+		List<String> visitorRoomAccess = List.of(
+				PermissionCodes.CREATE_ROOM,
+				PermissionCodes.JOIN_ROOM,
+				PermissionCodes.JOIN_ROOM_AS_SPECTATOR);
 		Map<String, List<String>> grants = Map.of(
-				RoleCodes.USER, List.of(
-						PermissionCodes.CREATE_ROOM,
-						PermissionCodes.JOIN_ROOM,
-						PermissionCodes.JOIN_ROOM_AS_SPECTATOR),
+				RoleCodes.USER, visitorRoomAccess,
+				RoleCodes.ANONYMOUS, visitorRoomAccess,
 				RoleCodes.PLAYER, List.of(PermissionCodes.LEAVE_ROOM),
 				RoleCodes.SPECTATOR, List.of(PermissionCodes.LEAVE_ROOM),
 				RoleCodes.ROOM_ADMIN, List.of(

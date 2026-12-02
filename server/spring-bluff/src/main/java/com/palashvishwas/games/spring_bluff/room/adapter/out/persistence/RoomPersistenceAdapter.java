@@ -5,6 +5,7 @@ import java.util.Optional;
 
 import org.springframework.stereotype.Repository;
 
+import com.palashvishwas.games.spring_bluff.actor.domain.Actor;
 import com.palashvishwas.games.spring_bluff.room.application.port.out.RoomRepository;
 import com.palashvishwas.games.spring_bluff.room.domain.model.Room;
 import com.palashvishwas.games.spring_bluff.room.domain.model.RoomStatus;
@@ -44,8 +45,8 @@ public class RoomPersistenceAdapter implements RoomRepository {
 	}
 
 	@Override
-	public List<Room> findOpenByMemberUserId(Long userId) {
-		return repository.findOpenByMemberUserId(RoomStatus.OPEN, userId).stream()
+	public List<Room> findOpenByMember(Actor actor) {
+		return repository.findOpenByMember(RoomStatus.OPEN, actor.type(), actor.id()).stream()
 				.map(RoomMapper::toDomain)
 				.toList();
 	}

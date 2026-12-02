@@ -1,6 +1,7 @@
 package com.palashvishwas.games.spring_bluff.authentication.adapter.in.web;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -16,6 +17,7 @@ import com.palashvishwas.games.spring_bluff.authentication.adapter.in.web.respon
 import com.palashvishwas.games.spring_bluff.authentication.application.command.SignUpCommand;
 import com.palashvishwas.games.spring_bluff.authentication.application.port.in.SessionUseCase;
 import com.palashvishwas.games.spring_bluff.authentication.application.port.in.SignUpUseCase;
+import com.palashvishwas.games.spring_bluff.platform.exception.UnauthorizedException;
 
 @RestController
 @RequestMapping("/api/auth")
@@ -40,6 +42,12 @@ public class AuthController {
 
 	@GetMapping("/session")
 	public SessionResponse session(Authentication authentication) {
+		if (authentication == null
+				|| !authentication.isAuthenticated()
+				|| authentication instanceof AnonymousAuthenticationToken
+				|| authentication.getName() == null) {
+			throw new UnauthorizedException("Not authenticated");
+		}
 		return authMapper.toSessionResponse(sessionUseCase.session(authentication.getName()));
 	}
 }

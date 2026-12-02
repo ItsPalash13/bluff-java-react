@@ -1,16 +1,22 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import * as actorApi from '../api/actor'
 import * as roomsApi from '../api/rooms'
 import { useAuth } from '../auth/useAuth'
+import { allowsAnonymous, requiresLogin } from '../config'
+import { getDisplayName, setDisplayName } from '../guest/displayName'
 
 export default function HomePage() {
-  const { user, logout } = useAuth()
+  const { user, logout, ready } = useAuth()
   const navigate = useNavigate()
+  const [nameDraft, setNameDraft] = useState(() => getDisplayName() || '')
   const [rooms, setRooms] = useState([])
   const [joinCode, setJoinCode] = useState('')
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
   const [loadingRooms, setLoadingRooms] = useState(true)
+
+  const isGuest = allowsAnonymous && !user
 
   async function refreshRooms() {
     setLoadingRooms(true)
@@ -26,17 +32,38 @@ export default function HomePage() {
   }
 
   useEffect(() => {
+    if (isGuest || !ready) {
+      return
+    }
     refreshRooms()
-  }, [])
+  }, [isGuest, ready])
 
   async function onLogout() {
     setError('')
     setPending(true)
     try {
       await logout()
-      navigate('/login', { replace: true })
+      navigate(requiresLogin ? '/login' : '/', { replace: true })
     } catch (err) {
       setError(err.message || 'Could not log out')
+      setPending(false)
+    }
+  }
+
+  async function onGuestCreateRoom(event) {
+    event.preventDefault()
+    if (!setDisplayName(nameDraft)) {
+      setError('Name is required')
+      return
+    }
+    setError('')
+    setPending(true)
+    try {
+      await actorApi.getMe()
+      const room = await roomsApi.createRoom()
+      navigate(`/rooms/${room.code}`, { state: { room } })
+    } catch (err) {
+      setError(err.message || 'Could not create room')
       setPending(false)
     }
   }
@@ -68,6 +95,42 @@ export default function HomePage() {
       setError(err.message || 'Could not join room')
       setPending(false)
     }
+  }
+
+  if (!ready) {
+    return (
+      <main className="screen">
+        <p className="status">Checking session…</p>
+      </main>
+    )
+  }
+
+  if (isGuest) {
+    return (
+      <main className="screen">
+        <form className="card" onSubmit={onGuestCreateRoom}>
+          <p className="eyebrow">Bluff</p>
+          <h1>Create a room</h1>
+          <p className="lede">Enter a name, then create a room to play.</p>
+          <label>
+            Name
+            <input
+              type="text"
+              name="displayName"
+              autoComplete="nickname"
+              value={nameDraft}
+              onChange={(event) => setNameDraft(event.target.value)}
+              required
+              autoFocus
+            />
+          </label>
+          {error ? <p className="error">{error}</p> : null}
+          <button type="submit" disabled={pending || !nameDraft.trim()}>
+            {pending ? 'Creating…' : 'Create room'}
+          </button>
+        </form>
+      </main>
+    )
   }
 
   return (

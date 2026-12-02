@@ -30,15 +30,15 @@ public class RemovePlayerService implements RemovePlayerUseCase {
 	@Override
 	@Transactional
 	public void remove(RemovePlayerCommand command) {
-		roomPermissionService.requireInRoom(command.actorUserId(), command.roomId(), PermissionCodes.REMOVE_PLAYER);
+		roomPermissionService.requireInRoom(command.actor(), command.roomId(), PermissionCodes.REMOVE_PLAYER);
 		roomRepository.findById(command.roomId())
 				.orElseThrow(() -> new NotFoundException("Room not found"));
-		if (command.actorUserId().equals(command.targetUserId())) {
+		if (command.actor().equals(command.target())) {
 			throw new ValidationException("Cannot remove yourself; leave the room instead");
 		}
-		if (!roomMemberRepository.existsByRoomIdAndUserId(command.roomId(), command.targetUserId())) {
-			throw new NotFoundException("Target user is not in this room");
+		if (!roomMemberRepository.existsByRoomIdAndActor(command.roomId(), command.target())) {
+			throw new NotFoundException("Target is not in this room");
 		}
-		roomMemberRepository.deleteByRoomIdAndUserId(command.roomId(), command.targetUserId());
+		roomMemberRepository.deleteByRoomIdAndActor(command.roomId(), command.target());
 	}
 }

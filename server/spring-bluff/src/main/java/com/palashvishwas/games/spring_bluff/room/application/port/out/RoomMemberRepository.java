@@ -3,17 +3,18 @@ package com.palashvishwas.games.spring_bluff.room.application.port.out;
 import java.util.List;
 import java.util.Optional;
 
+import com.palashvishwas.games.spring_bluff.actor.domain.Actor;
 import com.palashvishwas.games.spring_bluff.room.domain.model.RoomMember;
 
 public interface RoomMemberRepository {
 
 	RoomMember save(RoomMember member);
 
-	Optional<RoomMember> findByRoomIdAndUserId(Long roomId, Long userId);
+	Optional<RoomMember> findByRoomIdAndActor(Long roomId, Actor actor);
 
-	boolean existsByRoomIdAndUserId(Long roomId, Long userId);
+	boolean existsByRoomIdAndActor(Long roomId, Actor actor);
 
-	void deleteByRoomIdAndUserId(Long roomId, Long userId);
+	void deleteByRoomIdAndActor(Long roomId, Actor actor);
 
 	List<RoomMember> findByRoomId(Long roomId);
 
