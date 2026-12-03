@@ -21,7 +21,7 @@ Config switch: `bluff.room.store=memory|persistence|redis` (default `memory`).
 
 ## What blocks multi-instance (today)
 
-1. **STOMP SimpleBroker** — `WebSocketConfig.enableSimpleBroker("/topic")`. Subscriptions and `convertAndSend` are local to one JVM. A join on instance A does not push to WS clients on instance B.
+1. **STOMP SimpleBroker** — `platform.messaging.WebSocketConfig` `enableSimpleBroker("/topic")`. Subscriptions and `convertAndSend` are local to one JVM. A join on instance A does not push to WS clients on instance B.
 2. **JVM-local presence** — `LocalPresenceIndex` (and in-memory member connection sets inside `InMemoryRoomStore`): online flags, connection ids, revision counters, grace `ScheduledFuture`s. Used even when `store=redis` or `persistence`.
 3. **Local grace scheduler** — `RoomPresenceService` owns a process-local `ScheduledExecutorService` (30s `GRACE_EXPIRED` → `MemberRemovalService`). Another node never sees or cancels that timer.
 4. **`bluff.room.store=memory`** — room/membership itself is not shared (separate from presence).
@@ -52,7 +52,7 @@ Heartbeats (10s server + client) only detect dead sockets on the node that holds
 
 ## Code map (quick)
 
-- Broker: `room/adapter/in/ws/WebSocketConfig.java`
+- Broker: `platform/messaging/WebSocketConfig.java` (room registers interceptors via `RoomWebSocketConfig`)
 - Publish path: `RoomEventPublisher` → `SpringRoomEventPublisher` → `RoomStompEventPublisher`
 - Presence use case: `RoomPresenceService` + `RoomPresencePort`
 - Local overlay: `room/adapter/out/support/LocalPresenceIndex.java`

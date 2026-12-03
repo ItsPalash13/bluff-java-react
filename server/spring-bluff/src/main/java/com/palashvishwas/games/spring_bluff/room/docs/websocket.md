@@ -12,9 +12,10 @@ Same number = same stage; decimals = sub-steps. Higher number = later / deeper i
 
 | Tag | Stage | Where |
 |---|---|---|
-| `websoc1` | Config: endpoint, broker, interceptor hook | `WebSocketConfig` |
-| `websoc1.1`–`1.4` | Heartbeat scheduler / broker / `/ws` / register interceptor | `WebSocketConfig` methods |
-| `websoc2` | Handshake copies HTTP session → WS session | `HttpSessionHandshakeInterceptor` in config |
+| `websoc1` | Shared config: endpoint + broker | `platform.messaging.WebSocketConfig` |
+| `websoc1.1`–`1.3` | Heartbeat scheduler / broker / `/ws` | `platform.messaging.WebSocketConfig` |
+| `websoc1.4` | Register room inbound interceptor | `room…RoomWebSocketConfig` |
+| `websoc2` | Handshake copies HTTP session → WS session | `HttpSessionHandshakeInterceptor` in platform config |
 | `websoc3` | CONNECT — who are you? | `RoomSubscriptionInterceptor` + `WsActorResolver` (`websoc3.1`) |
 | `websoc4` | SUBSCRIBE gate — already a member? | `RoomSubscriptionInterceptor.authorizeSubscribe` |
 | `websoc5` | Broker adds you to the topic | Spring SimpleBroker (JAR) — only commented at config / after authorize |
@@ -32,7 +33,7 @@ Grep tip: search `websoc` under `room/`.
 
 | Class | Kind | Role |
 |---|---|---|
-| `WebSocketConfig` | `@Configuration` | Enable STOMP, `/ws` endpoint, SimpleBroker `/topic`, heartbeats, register interceptor |
+| `RoomWebSocketConfig` | `@Configuration` | Registers `RoomSubscriptionInterceptor` on the inbound channel |
 | `WsActorResolver` | `@Component` | Resolve `Actor` from WS session (SecurityContext + anonymous id) |
 | `RoomSubscriptionInterceptor` | `ChannelInterceptor` | Authorize CONNECT/SUBSCRIBE; stash session attrs; detach on UNSUBSCRIBE/DISCONNECT |
 | `RoomSessionSubscribeListener` | `@EventListener` | After subscribe is registered → `RoomPresencePort.attach` |
@@ -43,6 +44,7 @@ Outside this package but on the same path:
 
 | Class | Role |
 |---|---|
+| `platform.messaging.WebSocketConfig` | Shared `/ws` + SimpleBroker + heartbeats |
 | `SpringRoomEventPublisher` | Implements `RoomEventPublisher` → Spring `ApplicationEvent` |
 | `RoomPresenceService` | Implements `RoomPresencePort` (attach/detach/grace) |
 | `MemberRemovalService` | Membership delete after leave / kick / grace expiry |
@@ -55,7 +57,7 @@ Outside this package but on the same path:
 Browser
   │  WebSocket + STOMP
   ▼
-/ws  (WebSocketConfig + HttpSessionHandshakeInterceptor
+/ws  (platform.messaging.WebSocketConfig + HttpSessionHandshakeInterceptor
       copies HTTP session → WS session attributes)
   │
   ├─ STOMP CONNECT
@@ -129,9 +131,11 @@ Application code never depends on `SimpMessagingTemplate`. The Spring event hop 
 
 ## Class / method cheat sheet
 
-### `WebSocketConfig`
-- `configureMessageBroker` — SimpleBroker `/topic`, heartbeat `[10000,10000]`, needs `roomBrokerTaskScheduler`
+### `platform.messaging.WebSocketConfig`
+- `configureMessageBroker` — SimpleBroker `/topic`, heartbeat `[10000,10000]`, needs `stompBrokerTaskScheduler`
 - `registerStompEndpoints` — `/ws`, CORS for Vite, session handshake interceptor
+
+### `RoomWebSocketConfig`
 - `configureClientInboundChannel` — registers `RoomSubscriptionInterceptor`
 
 ### `WsActorResolver`
@@ -168,7 +172,13 @@ Application code never depends on `SimpMessagingTemplate`. The Spring event hop 
 | `ROOM_CLOSED` | `MemberRemovalService` | Last member gone; room deleted |
 | `ROOM_SNAPSHOT` | (available on event API) | Full resync payload if used |
 
-Client also HTTP-resyncs via `GET /api/rooms/{code}` after subscribe.
+Same topic also carries **comment** fan-out (sibling module, not room membership):
+
+| `type` | Producer | Meaning |
+|---|---|---|
+| `COMMENT_ADDED` | `PostCommentService` → `CommentStompEventPublisher` | Ephemeral chat; no server history (see `comment/docs/storage-approaches.md`) |
+
+Client also HTTP-resyncs via `GET /api/rooms/{code}` after subscribe (room state only — comments are session-local).
 
 ---
 
@@ -188,7 +198,7 @@ Set on CONNECT / successful room SUBSCRIBE; read by subscribe/disconnect listene
 
 ## Heartbeats
 
-Negotiated ~10s both ways (`WebSocketConfig` + client `roomSocket.js`). Missed beats close the socket → `SessionDisconnectEvent` → detach path. Without them, silent network death can leave presence stale (see repo horizontal-scaling / heartbeat discussion).
+Negotiated ~10s both ways (`platform.messaging.WebSocketConfig` + client `roomSocket.js`). Missed beats close the socket → `SessionDisconnectEvent` → detach path. Without them, silent network death can leave presence stale (see repo horizontal-scaling / heartbeat discussion).
 
 ---
 
