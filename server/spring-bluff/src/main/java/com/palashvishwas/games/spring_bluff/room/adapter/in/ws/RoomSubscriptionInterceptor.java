@@ -11,7 +11,7 @@ import org.springframework.messaging.support.ChannelInterceptor;
 import org.springframework.messaging.support.MessageHeaderAccessor;
 import org.springframework.stereotype.Component;
 
-import com.palashvishwas.games.spring_bluff.actor.domain.Actor;
+import com.palashvishwas.games.spring_bluff.identity.actor.domain.Actor;
 import com.palashvishwas.games.spring_bluff.platform.exception.ForbiddenException;
 import com.palashvishwas.games.spring_bluff.room.adapter.in.web.RoomCodeResolver;
 import com.palashvishwas.games.spring_bluff.room.application.port.in.RoomPresencePort;

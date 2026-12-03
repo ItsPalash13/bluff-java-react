@@ -2,8 +2,8 @@ package com.palashvishwas.games.spring_bluff.room.application.service;
 
 import org.springframework.stereotype.Service;
 
-import com.palashvishwas.games.spring_bluff.actor.domain.Actor;
-import com.palashvishwas.games.spring_bluff.authorization.domain.PermissionCodes;
+import com.palashvishwas.games.spring_bluff.identity.actor.domain.Actor;
+import com.palashvishwas.games.spring_bluff.auth.authorization.domain.PermissionCodes;
 import com.palashvishwas.games.spring_bluff.platform.exception.NotFoundException;
 import com.palashvishwas.games.spring_bluff.room.application.port.in.GetRoomUseCase;
 import com.palashvishwas.games.spring_bluff.room.application.port.out.RoomRepository;

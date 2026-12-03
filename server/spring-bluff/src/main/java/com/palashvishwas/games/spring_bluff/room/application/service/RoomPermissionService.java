@@ -3,8 +3,8 @@ package com.palashvishwas.games.spring_bluff.room.application.service;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.palashvishwas.games.spring_bluff.actor.domain.Actor;
-import com.palashvishwas.games.spring_bluff.authorization.application.port.in.AuthorizationChecker;
+import com.palashvishwas.games.spring_bluff.identity.actor.domain.Actor;
+import com.palashvishwas.games.spring_bluff.auth.authorization.application.port.in.AuthorizationChecker;
 import com.palashvishwas.games.spring_bluff.room.application.port.in.RoomPermissionPort;
 import com.palashvishwas.games.spring_bluff.room.application.port.out.RoomMemberRepository;
 import com.palashvishwas.games.spring_bluff.room.domain.model.RoomMember;

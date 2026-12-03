@@ -2,7 +2,7 @@ package com.palashvishwas.games.spring_bluff.room.adapter.in.web.response;
 
 import java.util.List;
 
-import com.palashvishwas.games.spring_bluff.actor.domain.Actor;
+import com.palashvishwas.games.spring_bluff.identity.actor.domain.Actor;
 import com.palashvishwas.games.spring_bluff.room.application.result.RoomDetailView;
 import com.palashvishwas.games.spring_bluff.room.application.result.RoomView;
 import com.palashvishwas.games.spring_bluff.room.domain.model.RoomStatus;

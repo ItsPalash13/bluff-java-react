@@ -6,7 +6,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.atomic.AtomicLong;
 
-import com.palashvishwas.games.spring_bluff.actor.domain.Actor;
+import com.palashvishwas.games.spring_bluff.identity.actor.domain.Actor;
 import com.palashvishwas.games.spring_bluff.room.application.port.out.PresenceAttachResult;
 
 /**

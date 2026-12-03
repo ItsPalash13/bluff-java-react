@@ -4,8 +4,8 @@ import java.util.List;
 
 import org.springframework.stereotype.Service;
 
-import com.palashvishwas.games.spring_bluff.actor.domain.Actor;
-import com.palashvishwas.games.spring_bluff.authorization.domain.PermissionCodes;
+import com.palashvishwas.games.spring_bluff.identity.actor.domain.Actor;
+import com.palashvishwas.games.spring_bluff.auth.authorization.domain.PermissionCodes;
 import com.palashvishwas.games.spring_bluff.room.application.port.in.ListRoomsUseCase;
 import com.palashvishwas.games.spring_bluff.room.application.port.out.RoomRepository;
 import com.palashvishwas.games.spring_bluff.room.application.port.out.RoomStatePort;

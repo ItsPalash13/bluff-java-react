@@ -3,7 +3,7 @@ package com.palashvishwas.games.spring_bluff.room.application.port.out;
 import java.util.Optional;
 import java.util.concurrent.ScheduledFuture;
 
-import com.palashvishwas.games.spring_bluff.actor.domain.Actor;
+import com.palashvishwas.games.spring_bluff.identity.actor.domain.Actor;
 import com.palashvishwas.games.spring_bluff.room.application.result.MemberView;
 import com.palashvishwas.games.spring_bluff.room.application.result.RoomDetailView;
 import com.palashvishwas.games.spring_bluff.room.domain.model.RoomMember;

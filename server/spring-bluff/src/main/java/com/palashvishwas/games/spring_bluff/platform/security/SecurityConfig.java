@@ -23,9 +23,9 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
-import com.palashvishwas.games.spring_bluff.actor.adapter.in.web.AnonymousIdentityFilter;
-import com.palashvishwas.games.spring_bluff.actor.config.IdentityProperties;
-import com.palashvishwas.games.spring_bluff.actor.domain.IdentityMode;
+import com.palashvishwas.games.spring_bluff.identity.actor.adapter.in.web.AnonymousIdentityFilter;
+import com.palashvishwas.games.spring_bluff.identity.actor.config.IdentityProperties;
+import com.palashvishwas.games.spring_bluff.identity.actor.domain.IdentityMode;
 
 /**
  * Spring Security filter chain: authentication + coarse HTTP access.

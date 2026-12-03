@@ -2,7 +2,7 @@ package com.palashvishwas.games.spring_bluff.room.adapter.out.persistence;
 
 import java.time.Instant;
 
-import com.palashvishwas.games.spring_bluff.actor.domain.ActorType;
+import com.palashvishwas.games.spring_bluff.identity.actor.domain.ActorType;
 import com.palashvishwas.games.spring_bluff.room.domain.model.RoomMemberRole;
 
 import jakarta.persistence.Column;

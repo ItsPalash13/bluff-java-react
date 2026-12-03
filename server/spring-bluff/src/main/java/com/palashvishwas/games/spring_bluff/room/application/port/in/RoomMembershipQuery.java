@@ -2,7 +2,7 @@ package com.palashvishwas.games.spring_bluff.room.application.port.in;
 
 import java.util.Optional;
 
-import com.palashvishwas.games.spring_bluff.actor.domain.Actor;
+import com.palashvishwas.games.spring_bluff.identity.actor.domain.Actor;
 
 public interface RoomMembershipQuery {
 

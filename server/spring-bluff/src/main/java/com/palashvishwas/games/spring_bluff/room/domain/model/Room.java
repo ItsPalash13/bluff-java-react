@@ -2,7 +2,7 @@ package com.palashvishwas.games.spring_bluff.room.domain.model;
 
 import java.time.Instant;
 
-import com.palashvishwas.games.spring_bluff.actor.domain.Actor;
+import com.palashvishwas.games.spring_bluff.identity.actor.domain.Actor;
 import com.palashvishwas.games.spring_bluff.platform.exception.ConflictException;
 import com.palashvishwas.games.spring_bluff.platform.exception.ValidationException;
 

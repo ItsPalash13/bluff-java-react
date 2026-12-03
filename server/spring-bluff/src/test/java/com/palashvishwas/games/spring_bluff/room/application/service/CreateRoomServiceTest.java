@@ -17,8 +17,8 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import com.palashvishwas.games.spring_bluff.actor.domain.UserActor;
-import com.palashvishwas.games.spring_bluff.authorization.domain.PermissionCodes;
+import com.palashvishwas.games.spring_bluff.identity.actor.domain.UserActor;
+import com.palashvishwas.games.spring_bluff.auth.authorization.domain.PermissionCodes;
 import com.palashvishwas.games.spring_bluff.platform.exception.ForbiddenException;
 import com.palashvishwas.games.spring_bluff.room.application.command.CreateRoomCommand;
 import com.palashvishwas.games.spring_bluff.room.application.port.out.RoomMemberRepository;

@@ -8,14 +8,14 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.stereotype.Component;
 
-import com.palashvishwas.games.spring_bluff.actor.adapter.in.web.AnonymousSessionKeys;
-import com.palashvishwas.games.spring_bluff.actor.config.IdentityProperties;
-import com.palashvishwas.games.spring_bluff.actor.domain.Actor;
-import com.palashvishwas.games.spring_bluff.actor.domain.AnonymousActor;
-import com.palashvishwas.games.spring_bluff.actor.domain.UserActor;
+import com.palashvishwas.games.spring_bluff.identity.actor.adapter.in.web.AnonymousSessionKeys;
+import com.palashvishwas.games.spring_bluff.identity.actor.config.IdentityProperties;
+import com.palashvishwas.games.spring_bluff.identity.actor.domain.Actor;
+import com.palashvishwas.games.spring_bluff.identity.actor.domain.AnonymousActor;
+import com.palashvishwas.games.spring_bluff.identity.actor.domain.UserActor;
 import com.palashvishwas.games.spring_bluff.platform.exception.UnauthorizedException;
-import com.palashvishwas.games.spring_bluff.user.application.port.in.UserQuery;
-import com.palashvishwas.games.spring_bluff.user.application.result.UserView;
+import com.palashvishwas.games.spring_bluff.identity.user.application.port.in.UserQuery;
+import com.palashvishwas.games.spring_bluff.identity.user.application.result.UserView;
 
 /**
  * websoc3.1 — Resolve "who is on this call?" from WS session attrs (copied at websoc2).

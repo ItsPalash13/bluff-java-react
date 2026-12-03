@@ -8,7 +8,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-import com.palashvishwas.games.spring_bluff.actor.domain.ActorType;
+import com.palashvishwas.games.spring_bluff.identity.actor.domain.ActorType;
 import com.palashvishwas.games.spring_bluff.room.domain.model.RoomStatus;
 
 @ConditionalOnProperty(prefix = "bluff.room", name = "store", havingValue = "persistence")

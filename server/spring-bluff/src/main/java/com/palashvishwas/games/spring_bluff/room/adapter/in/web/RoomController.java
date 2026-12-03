@@ -13,9 +13,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.palashvishwas.games.spring_bluff.actor.application.port.in.CurrentActor;
-import com.palashvishwas.games.spring_bluff.actor.domain.Actor;
-import com.palashvishwas.games.spring_bluff.actor.domain.ActorType;
+import com.palashvishwas.games.spring_bluff.identity.actor.application.port.in.CurrentActor;
+import com.palashvishwas.games.spring_bluff.identity.actor.domain.Actor;
+import com.palashvishwas.games.spring_bluff.identity.actor.domain.ActorType;
 import com.palashvishwas.games.spring_bluff.platform.exception.ValidationException;
 import com.palashvishwas.games.spring_bluff.room.adapter.in.web.request.DisplayNameRequest;
 import com.palashvishwas.games.spring_bluff.room.adapter.in.web.request.RemovePlayerRequest;

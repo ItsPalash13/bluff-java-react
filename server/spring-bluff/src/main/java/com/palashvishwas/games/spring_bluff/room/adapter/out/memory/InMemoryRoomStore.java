@@ -13,7 +13,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
-import com.palashvishwas.games.spring_bluff.actor.domain.Actor;
+import com.palashvishwas.games.spring_bluff.identity.actor.domain.Actor;
 import com.palashvishwas.games.spring_bluff.room.application.port.out.PresenceAttachResult;
 import com.palashvishwas.games.spring_bluff.room.application.port.out.RoomStatePort;
 import com.palashvishwas.games.spring_bluff.room.application.result.MemberView;
