@@ -3,19 +3,24 @@ package com.palashvishwas.games.spring_bluff.room.adapter.out.persistence;
 import java.util.List;
 import java.util.Optional;
 
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Repository;
 
 import com.palashvishwas.games.spring_bluff.actor.domain.Actor;
+import com.palashvishwas.games.spring_bluff.room.adapter.out.support.LocalPresenceIndex;
 import com.palashvishwas.games.spring_bluff.room.application.port.out.RoomMemberRepository;
 import com.palashvishwas.games.spring_bluff.room.domain.model.RoomMember;
 
 @Repository
+@ConditionalOnProperty(prefix = "bluff.room", name = "store", havingValue = "persistence")
 public class RoomMemberPersistenceAdapter implements RoomMemberRepository {
 
 	private final SpringDataRoomMemberRepository repository;
+	private final LocalPresenceIndex presence;
 
-	RoomMemberPersistenceAdapter(SpringDataRoomMemberRepository repository) {
+	RoomMemberPersistenceAdapter(SpringDataRoomMemberRepository repository, LocalPresenceIndex presence) {
 		this.repository = repository;
+		this.presence = presence;
 	}
 
 	@Override
@@ -37,6 +42,7 @@ public class RoomMemberPersistenceAdapter implements RoomMemberRepository {
 	@Override
 	public void deleteByRoomIdAndActor(Long roomId, Actor actor) {
 		repository.deleteByRoomIdAndActorTypeAndActorId(roomId, actor.type(), actor.id());
+		presence.clearMember(roomId, actor);
 	}
 
 	@Override
@@ -47,5 +53,6 @@ public class RoomMemberPersistenceAdapter implements RoomMemberRepository {
 	@Override
 	public void deleteByRoomId(Long roomId) {
 		repository.deleteByRoomId(roomId);
+		presence.clearRoom(roomId);
 	}
 }

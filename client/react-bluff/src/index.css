@@ -160,3 +160,69 @@ a {
   color: #1f6b4a;
   font-weight: 700;
 }
+
+.member-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.member-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  background: #fffdf8;
+  border: 1px solid #e4d8c4;
+  border-radius: 10px;
+}
+
+.member-row__meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.button-compact {
+  padding: 6px 10px;
+  font-size: 0.85rem;
+}
+
+.badge {
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.badge--online {
+  color: #1f6b4a;
+}
+
+.badge--offline {
+  color: #8a6a2f;
+}
+
+.toast-stack {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  display: grid;
+  gap: 8px;
+  z-index: 20;
+  width: min(100% - 32px, 280px);
+}
+
+.toast {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #1c1915;
+  color: #f6f1e7;
+  font-size: 0.9rem;
+  box-shadow: 0 10px 24px rgb(0 0 0 / 30%);
+}

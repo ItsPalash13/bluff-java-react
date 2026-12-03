@@ -1,5 +1,7 @@
 package com.palashvishwas.games.spring_bluff.room.application.result;
 
+import java.util.List;
+
 import com.palashvishwas.games.spring_bluff.actor.domain.Actor;
 import com.palashvishwas.games.spring_bluff.room.domain.model.Room;
 import com.palashvishwas.games.spring_bluff.room.domain.model.RoomStatus;
@@ -10,7 +12,9 @@ public record RoomView(
 		String name,
 		Actor admin,
 		boolean locked,
-		RoomStatus status) {
+		RoomStatus status,
+		long revision,
+		List<MemberView> members) {
 
 	public static RoomView from(Room room) {
 		return new RoomView(
@@ -19,6 +23,20 @@ public record RoomView(
 				room.getName(),
 				room.getAdmin(),
 				room.isLocked(),
-				room.getStatus());
+				room.getStatus(),
+				0L,
+				List.of());
+	}
+
+	public static RoomView from(RoomDetailView detail) {
+		return new RoomView(
+				detail.id(),
+				detail.code(),
+				detail.code(),
+				detail.admin(),
+				detail.locked(),
+				detail.status(),
+				detail.revision(),
+				detail.members());
 	}
 }

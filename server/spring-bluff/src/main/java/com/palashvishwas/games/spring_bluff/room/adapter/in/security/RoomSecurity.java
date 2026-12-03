@@ -55,6 +55,10 @@ public class RoomSecurity {
 				&& roomPermissions.hasGlobal(currentActor.requireActor(), PermissionCodes.JOIN_ROOM_AS_SPECTATOR);
 	}
 
+	public boolean canGetRoom(String roomCode) {
+		return hasInRoomPermission(roomCode, PermissionCodes.LEAVE_ROOM);
+	}
+
 	public boolean canLeaveRoom(String roomCode) {
 		return hasInRoomPermission(roomCode, PermissionCodes.LEAVE_ROOM);
 	}

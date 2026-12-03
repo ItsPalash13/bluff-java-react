@@ -8,6 +8,8 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.util.List;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -21,6 +23,9 @@ import com.palashvishwas.games.spring_bluff.platform.exception.ForbiddenExceptio
 import com.palashvishwas.games.spring_bluff.room.application.command.CreateRoomCommand;
 import com.palashvishwas.games.spring_bluff.room.application.port.out.RoomMemberRepository;
 import com.palashvishwas.games.spring_bluff.room.application.port.out.RoomRepository;
+import com.palashvishwas.games.spring_bluff.room.application.port.out.RoomStatePort;
+import com.palashvishwas.games.spring_bluff.room.application.result.MemberView;
+import com.palashvishwas.games.spring_bluff.room.application.result.RoomDetailView;
 import com.palashvishwas.games.spring_bluff.room.application.result.RoomView;
 import com.palashvishwas.games.spring_bluff.room.domain.model.Room;
 import com.palashvishwas.games.spring_bluff.room.domain.model.RoomMember;
@@ -42,6 +47,9 @@ class CreateRoomServiceTest {
 	@Mock
 	private RoomCodeGenerator roomCodeGenerator;
 
+	@Mock
+	private RoomStatePort roomState;
+
 	@InjectMocks
 	private CreateRoomService service;
 
@@ -55,11 +63,26 @@ class CreateRoomServiceTest {
 				java.time.Instant.parse("2026-01-01T00:00:00Z"),
 				java.time.Instant.parse("2026-01-01T00:00:00Z"));
 		when(roomRepository.save(any(Room.class))).thenReturn(saved);
+		RoomMember admin = RoomMember.restore(1L, 10L, actor, RoomMemberRole.ROOM_ADMIN, "Host",
+				java.time.Instant.parse("2026-01-01T00:00:00Z"));
+		when(roomMemberRepository.save(any(RoomMember.class))).thenReturn(admin);
+		when(roomState.bumpRevision(10L)).thenReturn(1L);
+		RoomDetailView detail = new RoomDetailView(
+				10L,
+				"ABCDEF",
+				actor,
+				false,
+				RoomStatus.OPEN,
+				1L,
+				List.of(new MemberView(actor, "Host", RoomMemberRole.ROOM_ADMIN, false,
+						java.time.Instant.parse("2026-01-01T00:00:00Z"))));
+		when(roomState.detailView(10L)).thenReturn(detail);
 
-		RoomView view = service.create(new CreateRoomCommand(actor));
+		RoomView view = service.create(new CreateRoomCommand(actor, "Host"));
 
 		assertThat(view.id()).isEqualTo(10L);
 		assertThat(view.code()).isEqualTo("ABCDEF");
+		assertThat(view.members()).hasSize(1);
 		verify(roomPermissionService).requireGlobal(actor, PermissionCodes.CREATE_ROOM);
 
 		ArgumentCaptor<RoomMember> memberCaptor = ArgumentCaptor.forClass(RoomMember.class);

@@ -1,7 +1,6 @@
 package com.palashvishwas.games.spring_bluff.room.application.service;
 
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import com.palashvishwas.games.spring_bluff.authorization.domain.PermissionCodes;
 import com.palashvishwas.games.spring_bluff.platform.exception.NotFoundException;
@@ -10,6 +9,7 @@ import com.palashvishwas.games.spring_bluff.room.application.command.RemovePlaye
 import com.palashvishwas.games.spring_bluff.room.application.port.in.RemovePlayerUseCase;
 import com.palashvishwas.games.spring_bluff.room.application.port.out.RoomMemberRepository;
 import com.palashvishwas.games.spring_bluff.room.application.port.out.RoomRepository;
+import com.palashvishwas.games.spring_bluff.room.domain.model.MemberLeaveReason;
 
 @Service
 public class RemovePlayerService implements RemovePlayerUseCase {
@@ -17,18 +17,20 @@ public class RemovePlayerService implements RemovePlayerUseCase {
 	private final RoomPermissionService roomPermissionService;
 	private final RoomRepository roomRepository;
 	private final RoomMemberRepository roomMemberRepository;
+	private final MemberRemovalService memberRemovalService;
 
 	public RemovePlayerService(
 			RoomPermissionService roomPermissionService,
 			RoomRepository roomRepository,
-			RoomMemberRepository roomMemberRepository) {
+			RoomMemberRepository roomMemberRepository,
+			MemberRemovalService memberRemovalService) {
 		this.roomPermissionService = roomPermissionService;
 		this.roomRepository = roomRepository;
 		this.roomMemberRepository = roomMemberRepository;
+		this.memberRemovalService = memberRemovalService;
 	}
 
 	@Override
-	@Transactional
 	public void remove(RemovePlayerCommand command) {
 		roomPermissionService.requireInRoom(command.actor(), command.roomId(), PermissionCodes.REMOVE_PLAYER);
 		roomRepository.findById(command.roomId())
@@ -39,6 +41,6 @@ public class RemovePlayerService implements RemovePlayerUseCase {
 		if (!roomMemberRepository.existsByRoomIdAndActor(command.roomId(), command.target())) {
 			throw new NotFoundException("Target is not in this room");
 		}
-		roomMemberRepository.deleteByRoomIdAndActor(command.roomId(), command.target());
+		memberRemovalService.remove(command.roomId(), command.target(), MemberLeaveReason.REMOVED);
 	}
 }

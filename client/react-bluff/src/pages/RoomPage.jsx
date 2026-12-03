@@ -1,10 +1,17 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import * as actorApi from '../api/actor'
 import * as roomsApi from '../api/rooms'
 import { useAuth } from '../auth/useAuth'
 import { allowsAnonymous } from '../config'
 import { getDisplayName, setDisplayName } from '../guest/displayName'
+import RoomRealtimeProvider from '../ws/RoomRealtimeProvider'
+import { useRoomRealtime } from '../ws/roomRealtimeContext'
+import { memberLabel } from '../ws/roomSocket'
+
+function actorKey(type, id) {
+  return `${type}:${id}`
+}
 
 export default function RoomPage() {
   const { roomCode: roomCodeParam } = useParams()
@@ -13,14 +20,136 @@ export default function RoomPage() {
   const navigate = useNavigate()
   const { user, ready } = useAuth()
   const [room, setRoom] = useState(location.state?.room ?? null)
+  const [me, setMe] = useState(null)
   const [nameDraft, setNameDraft] = useState(() => getDisplayName() || '')
-  const [removeActorType, setRemoveActorType] = useState('USER')
-  const [removeActorId, setRemoveActorId] = useState('')
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
   const [loading, setLoading] = useState(!location.state?.room)
+  const [toasts, setToasts] = useState([])
+  const revisionRef = useRef(room?.revision ?? 0)
+  const toastIdRef = useRef(0)
+  const meRef = useRef(null)
 
   const isGuest = allowsAnonymous && !user
+
+  useEffect(() => {
+    meRef.current = me
+  }, [me])
+
+  function pushToast(text) {
+    const id = ++toastIdRef.current
+    setToasts((prev) => [...prev.slice(-4), { id, text }])
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((item) => item.id !== id))
+    }, 4000)
+  }
+
+  const applyRoom = useCallback((next, { keepAdmin = true } = {}) => {
+    if (!next) {
+      return
+    }
+    const revision = next.revision ?? 0
+    if (revision < revisionRef.current) {
+      return
+    }
+    revisionRef.current = revision
+    setRoom((prev) => ({
+      ...next,
+      admin: keepAdmin ? Boolean(prev?.admin ?? next.admin) : Boolean(next.admin),
+    }))
+  }, [])
+
+  const handleSocketEvent = useCallback(
+    (event) => {
+      if (!event || (event.roomCode && event.roomCode.toUpperCase() !== roomCode)) {
+        return
+      }
+      if (typeof event.revision === 'number' && event.revision < revisionRef.current) {
+        return
+      }
+      if (event.revision != null) {
+        revisionRef.current = Math.max(revisionRef.current, event.revision)
+      }
+
+      const mergeEventRoom = (eventRoom) => {
+        if (eventRoom) {
+          applyRoom(eventRoom, { keepAdmin: true })
+        }
+      }
+
+      switch (event.type) {
+        case 'ROOM_SNAPSHOT':
+        case 'ROOM_UPDATED':
+          mergeEventRoom(event.room)
+          break
+        case 'MEMBER_JOINED':
+          pushToast(`${memberLabel(event.member)} joined`)
+          mergeEventRoom(event.room)
+          break
+        case 'MEMBER_DISCONNECTED':
+          pushToast(`${memberLabel(event.member)} disconnected`)
+          mergeEventRoom(event.room)
+          break
+        case 'MEMBER_RECONNECTED':
+          pushToast(`${memberLabel(event.member)} reconnected`)
+          mergeEventRoom(event.room)
+          break
+        case 'MEMBER_LEFT': {
+          const self = meRef.current
+          const removedSelf =
+            self &&
+            event.member &&
+            event.member.actorType === self.type &&
+            event.member.actorId === self.id
+          if (removedSelf) {
+            pushToast(
+              event.reason === 'REMOVED' ? 'You were removed from the room' : 'You left the room',
+            )
+            setRoom(null)
+            navigate('/', { replace: true })
+            break
+          }
+          pushToast(`${memberLabel(event.member)} left`)
+          mergeEventRoom(event.room)
+          break
+        }
+        case 'ADMIN_CHANGED':
+          pushToast(`${memberLabel(event.admin)} is now admin`)
+          mergeEventRoom(event.room)
+          break
+        case 'ROOM_CLOSED':
+          pushToast('Room closed')
+          setRoom(null)
+          navigate('/', { replace: true })
+          break
+        default:
+          mergeEventRoom(event.room)
+      }
+    },
+    [applyRoom, navigate, roomCode],
+  )
+
+  useEffect(() => {
+    if (!ready) {
+      return
+    }
+    let active = true
+    actorApi
+      .getMe()
+      .then((actor) => {
+        if (active) {
+          setMe(actor)
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setMe(null)
+        }
+      })
+    return () => {
+      active = false
+    }
+  }, [ready, user])
 
   useEffect(() => {
     if (!ready || location.state?.room) {
@@ -30,19 +159,14 @@ export default function RoomPage() {
     let active = true
     setLoading(true)
     roomsApi
-      .listRooms()
-      .then((rooms) => {
+      .getRoom(roomCode)
+      .then((found) => {
         if (!active) return
-        const found = (rooms || []).find(
-          (item) => (item.code || '').toUpperCase() === roomCode,
-        )
-        if (found) {
-          setRoom(found)
-          setError('')
-        }
+        applyRoom(found)
+        setError('')
       })
       .catch(() => {
-        // Not a member yet, or anonymous first visit — show join gate.
+        // Not a member yet — show join gate.
       })
       .finally(() => {
         if (active) setLoading(false)
@@ -50,7 +174,7 @@ export default function RoomPage() {
     return () => {
       active = false
     }
-  }, [roomCode, location.state?.room, ready])
+  }, [applyRoom, roomCode, location.state?.room, ready])
 
   async function run(action) {
     setError('')
@@ -58,7 +182,7 @@ export default function RoomPage() {
     try {
       const result = await action()
       if (result) {
-        setRoom(result)
+        applyRoom(result)
       }
     } catch (err) {
       setError(err.message || 'Action failed')
@@ -72,16 +196,21 @@ export default function RoomPage() {
     setError('')
     setPending(true)
     try {
+      let displayName = getDisplayName()
       if (isGuest) {
-        if (!setDisplayName(nameDraft)) {
+        displayName = setDisplayName(nameDraft)
+        if (!displayName) {
           setError('Name is required')
           setPending(false)
           return
         }
-        await actorApi.getMe()
+        const actor = await actorApi.getMe()
+        setMe(actor)
+      } else {
+        displayName = user?.name || displayName
       }
-      const joined = await roomsApi.joinRoom(roomCode)
-      setRoom(joined)
+      const joined = await roomsApi.joinRoom(roomCode, displayName)
+      applyRoom(joined)
     } catch (err) {
       setError(err.message || 'Could not join room')
     } finally {
@@ -101,15 +230,13 @@ export default function RoomPage() {
     }
   }
 
-  async function onRemove(event) {
-    event.preventDefault()
+  async function onRemoveMember(member) {
     await run(async () => {
       await roomsApi.removePlayer(roomCode, {
-        actorType: removeActorType,
-        actorId: removeActorId.trim(),
+        actorType: member.actorType,
+        actorId: member.actorId,
       })
-      setRemoveActorId('')
-      return room
+      return roomsApi.getRoom(roomCode)
     })
   }
 
@@ -175,7 +302,44 @@ export default function RoomPage() {
     )
   }
 
+  return (
+    <RoomRealtimeProvider
+      roomCode={room.code}
+      onEvent={handleSocketEvent}
+      onRoomSync={applyRoom}
+    >
+      <RoomSession
+        room={room}
+        me={me}
+        error={error}
+        pending={pending}
+        toasts={toasts}
+        onLock={() => run(() => roomsApi.lockRoom(roomCode))}
+        onUnlock={() => run(() => roomsApi.unlockRoom(roomCode))}
+        onLeave={onLeave}
+        onRemoveMember={onRemoveMember}
+        onDelete={onDelete}
+      />
+    </RoomRealtimeProvider>
+  )
+}
+
+function RoomSession({
+  room,
+  me,
+  error,
+  pending,
+  toasts,
+  onLock,
+  onUnlock,
+  onLeave,
+  onRemoveMember,
+  onDelete,
+}) {
+  const { status: socketStatus } = useRoomRealtime()
   const isAdmin = Boolean(room.admin)
+  const members = Array.isArray(room.members) ? room.members : []
+  const myKey = me ? actorKey(me.type, me.id) : null
 
   return (
     <main className="screen">
@@ -187,6 +351,8 @@ export default function RoomPage() {
             <p className="lede">
               {room.locked ? 'locked' : 'open'}
               {isAdmin ? ' · you are admin' : ''}
+              {' · '}
+              {socketStatus}
             </p>
           </div>
           <Link to="/">Lobby</Link>
@@ -194,13 +360,47 @@ export default function RoomPage() {
 
         {error ? <p className="error">{error}</p> : null}
 
+        <div className="stack">
+          <h2 className="section-title">Players</h2>
+          <ul className="member-list">
+            {members.map((member) => {
+              const key = actorKey(member.actorType, member.actorId)
+              const isSelf = myKey != null && key === myKey
+              return (
+                <li key={key} className="member-row">
+                  <span>
+                    {memberLabel(member)}
+                    {isSelf ? <span className="muted"> · you</span> : null}
+                    <span className="muted"> · {member.role}</span>
+                  </span>
+                  <span className="member-row__meta">
+                    <span className={member.online ? 'badge badge--online' : 'badge badge--offline'}>
+                      {member.online ? 'online' : 'offline'}
+                    </span>
+                    {isAdmin && !isSelf ? (
+                      <button
+                        type="button"
+                        className="button-danger button-compact"
+                        disabled={pending}
+                        onClick={() => onRemoveMember(member)}
+                      >
+                        Remove
+                      </button>
+                    ) : null}
+                  </span>
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+
         <div className="actions">
           {room.locked ? (
-            <button type="button" disabled={pending} onClick={() => run(() => roomsApi.unlockRoom(roomCode))}>
+            <button type="button" disabled={pending} onClick={onUnlock}>
               Unlock
             </button>
           ) : (
-            <button type="button" disabled={pending} onClick={() => run(() => roomsApi.lockRoom(roomCode))}>
+            <button type="button" disabled={pending} onClick={onLock}>
               Lock
             </button>
           )}
@@ -209,33 +409,6 @@ export default function RoomPage() {
           </button>
         </div>
 
-        {isAdmin ? (
-          <form className="stack" onSubmit={onRemove}>
-            <h2 className="section-title">Remove player</h2>
-            <label>
-              Actor type
-              <select
-                value={removeActorType}
-                onChange={(event) => setRemoveActorType(event.target.value)}
-              >
-                <option value="USER">USER</option>
-                <option value="ANONYMOUS">ANONYMOUS</option>
-              </select>
-            </label>
-            <label>
-              Actor id
-              <input
-                value={removeActorId}
-                onChange={(event) => setRemoveActorId(event.target.value)}
-                required
-              />
-            </label>
-            <button type="submit" disabled={pending || !removeActorId.trim()}>
-              Remove
-            </button>
-          </form>
-        ) : null}
-
         <div className="stack">
           <h2 className="section-title">Danger zone</h2>
           <button type="button" className="button-danger" disabled={pending} onClick={onDelete}>
@@ -243,6 +416,14 @@ export default function RoomPage() {
           </button>
         </div>
       </section>
+
+      <div className="toast-stack" aria-live="polite">
+        {toasts.map((toast) => (
+          <p key={toast.id} className="toast">
+            {toast.text}
+          </p>
+        ))}
+      </div>
     </main>
   )
 }

@@ -60,7 +60,7 @@ export default function HomePage() {
     setPending(true)
     try {
       await actorApi.getMe()
-      const room = await roomsApi.createRoom()
+      const room = await roomsApi.createRoom(getDisplayName())
       navigate(`/rooms/${room.code}`, { state: { room } })
     } catch (err) {
       setError(err.message || 'Could not create room')
@@ -72,7 +72,7 @@ export default function HomePage() {
     setError('')
     setPending(true)
     try {
-      const room = await roomsApi.createRoom()
+      const room = await roomsApi.createRoom(user?.name)
       navigate(`/rooms/${room.code}`, { state: { room } })
     } catch (err) {
       setError(err.message || 'Could not create room')
@@ -86,9 +86,10 @@ export default function HomePage() {
     setPending(true)
     try {
       const code = joinCode.trim().toUpperCase()
+      const displayName = user?.name || getDisplayName()
       const room = asSpectator
-        ? await roomsApi.spectateRoom(code)
-        : await roomsApi.joinRoom(code)
+        ? await roomsApi.spectateRoom(code, displayName)
+        : await roomsApi.joinRoom(code, displayName)
       setJoinCode('')
       navigate(`/rooms/${room.code}`, { state: { room } })
     } catch (err) {

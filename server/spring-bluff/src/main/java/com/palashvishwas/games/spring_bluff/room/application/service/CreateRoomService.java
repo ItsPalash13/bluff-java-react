@@ -1,13 +1,13 @@
 package com.palashvishwas.games.spring_bluff.room.application.service;
 
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import com.palashvishwas.games.spring_bluff.authorization.domain.PermissionCodes;
 import com.palashvishwas.games.spring_bluff.room.application.command.CreateRoomCommand;
 import com.palashvishwas.games.spring_bluff.room.application.port.in.CreateRoomUseCase;
 import com.palashvishwas.games.spring_bluff.room.application.port.out.RoomMemberRepository;
 import com.palashvishwas.games.spring_bluff.room.application.port.out.RoomRepository;
+import com.palashvishwas.games.spring_bluff.room.application.port.out.RoomStatePort;
 import com.palashvishwas.games.spring_bluff.room.application.result.RoomView;
 import com.palashvishwas.games.spring_bluff.room.domain.model.Room;
 import com.palashvishwas.games.spring_bluff.room.domain.model.RoomMember;
@@ -20,27 +20,34 @@ public class CreateRoomService implements CreateRoomUseCase {
 	private final RoomRepository roomRepository;
 	private final RoomMemberRepository roomMemberRepository;
 	private final RoomCodeGenerator roomCodeGenerator;
+	private final RoomStatePort roomState;
 
 	public CreateRoomService(
 			RoomPermissionService roomPermissionService,
 			RoomRepository roomRepository,
 			RoomMemberRepository roomMemberRepository,
-			RoomCodeGenerator roomCodeGenerator) {
+			RoomCodeGenerator roomCodeGenerator,
+			RoomStatePort roomState) {
 		this.roomPermissionService = roomPermissionService;
 		this.roomRepository = roomRepository;
 		this.roomMemberRepository = roomMemberRepository;
 		this.roomCodeGenerator = roomCodeGenerator;
+		this.roomState = roomState;
 	}
 
 	@Override
-	@Transactional
 	public RoomView create(CreateRoomCommand command) {
 		roomPermissionService.requireGlobal(command.actor(), PermissionCodes.CREATE_ROOM);
 
 		String code = nextUniqueCode();
 		Room saved = roomRepository.save(Room.create(code, command.actor()));
-		roomMemberRepository.save(RoomMember.join(saved.getId(), command.actor(), RoomMemberRole.ROOM_ADMIN));
-		return RoomView.from(saved);
+		roomMemberRepository.save(RoomMember.join(
+				saved.getId(),
+				command.actor(),
+				RoomMemberRole.ROOM_ADMIN,
+				command.displayName()));
+		roomState.bumpRevision(saved.getId());
+		return RoomView.from(roomState.detailView(saved.getId()));
 	}
 
 	private String nextUniqueCode() {

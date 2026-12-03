@@ -1,15 +1,19 @@
 package com.palashvishwas.games.spring_bluff.room.application.service;
 
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import com.palashvishwas.games.spring_bluff.authorization.domain.PermissionCodes;
 import com.palashvishwas.games.spring_bluff.platform.exception.ConflictException;
 import com.palashvishwas.games.spring_bluff.platform.exception.NotFoundException;
 import com.palashvishwas.games.spring_bluff.room.application.command.RoomActorCommand;
 import com.palashvishwas.games.spring_bluff.room.application.port.in.JoinRoomUseCase;
+import com.palashvishwas.games.spring_bluff.room.application.port.out.RoomEventPublisher;
 import com.palashvishwas.games.spring_bluff.room.application.port.out.RoomMemberRepository;
 import com.palashvishwas.games.spring_bluff.room.application.port.out.RoomRepository;
+import com.palashvishwas.games.spring_bluff.room.application.port.out.RoomStatePort;
+import com.palashvishwas.games.spring_bluff.room.application.result.MemberView;
+import com.palashvishwas.games.spring_bluff.room.application.result.RoomDetailView;
+import com.palashvishwas.games.spring_bluff.room.application.result.RoomRealtimeEvent;
 import com.palashvishwas.games.spring_bluff.room.application.result.RoomView;
 import com.palashvishwas.games.spring_bluff.room.domain.model.Room;
 import com.palashvishwas.games.spring_bluff.room.domain.model.RoomMember;
@@ -21,24 +25,28 @@ public class JoinRoomService implements JoinRoomUseCase {
 	private final RoomPermissionService roomPermissionService;
 	private final RoomRepository roomRepository;
 	private final RoomMemberRepository roomMemberRepository;
+	private final RoomStatePort roomState;
+	private final RoomEventPublisher eventPublisher;
 
 	public JoinRoomService(
 			RoomPermissionService roomPermissionService,
 			RoomRepository roomRepository,
-			RoomMemberRepository roomMemberRepository) {
+			RoomMemberRepository roomMemberRepository,
+			RoomStatePort roomState,
+			RoomEventPublisher eventPublisher) {
 		this.roomPermissionService = roomPermissionService;
 		this.roomRepository = roomRepository;
 		this.roomMemberRepository = roomMemberRepository;
+		this.roomState = roomState;
+		this.eventPublisher = eventPublisher;
 	}
 
 	@Override
-	@Transactional
 	public RoomView joinAsPlayer(RoomActorCommand command) {
 		return join(command, PermissionCodes.JOIN_ROOM, RoomMemberRole.PLAYER);
 	}
 
 	@Override
-	@Transactional
 	public RoomView joinAsSpectator(RoomActorCommand command) {
 		return join(command, PermissionCodes.JOIN_ROOM_AS_SPECTATOR, RoomMemberRole.SPECTATOR);
 	}
@@ -51,7 +59,15 @@ public class JoinRoomService implements JoinRoomUseCase {
 		if (roomMemberRepository.existsByRoomIdAndActor(room.getId(), command.actor())) {
 			throw new ConflictException("Already in this room");
 		}
-		roomMemberRepository.save(RoomMember.join(room.getId(), command.actor(), role));
-		return RoomView.from(room);
+		RoomMember member = roomMemberRepository.save(RoomMember.join(
+				room.getId(),
+				command.actor(),
+				role,
+				command.displayName()));
+		long revision = roomState.bumpRevision(room.getId());
+		RoomDetailView detail = roomState.detailView(room.getId());
+		MemberView memberView = roomState.toMemberView(member, false);
+		eventPublisher.publish(RoomRealtimeEvent.memberJoined(room.getCode(), revision, memberView, detail));
+		return RoomView.from(detail);
 	}
 }

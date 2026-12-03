@@ -3,6 +3,7 @@ package com.palashvishwas.games.spring_bluff.room.adapter.out.persistence;
 import java.util.List;
 import java.util.Optional;
 
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -10,6 +11,7 @@ import org.springframework.data.repository.query.Param;
 import com.palashvishwas.games.spring_bluff.actor.domain.ActorType;
 import com.palashvishwas.games.spring_bluff.room.domain.model.RoomStatus;
 
+@ConditionalOnProperty(prefix = "bluff.room", name = "store", havingValue = "persistence")
 interface SpringDataRoomRepository extends JpaRepository<RoomJpaEntity, Long> {
 
 	boolean existsByCode(String code);

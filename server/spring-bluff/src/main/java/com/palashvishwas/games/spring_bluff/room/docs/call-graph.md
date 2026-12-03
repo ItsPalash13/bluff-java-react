@@ -11,8 +11,9 @@ Call graph for `com.palashvishwas.games.spring_bluff.room`.
 | Domain | `domain.model` | `Room`, `RoomMember`, roles/status |
 | Application | `application.service` | use cases + `RoomPermissionService` |
 | Adapter (in / web) | `adapter.in.web` | `RoomController` |
+| Adapter (in / ws) | `adapter.in.ws` | STOMP presence + push — see [websocket.md](./websocket.md) |
 | Adapter (in / security) | `adapter.in.security` | `RoomSecurity` for `@PreAuthorize` |
-| Adapter (out) | `adapter.out.persistence` | JPA |
+| Adapter (out) | `adapter.out.*` | memory / persistence / redis + messaging |
 
 ---
 

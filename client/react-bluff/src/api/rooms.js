@@ -4,16 +4,32 @@ export function listRooms() {
   return api('/api/rooms')
 }
 
-export function createRoom() {
-  return api('/api/rooms', { method: 'POST' })
+export function getRoom(roomCode) {
+  return api(`/api/rooms/${encodeURIComponent(roomCode)}`)
 }
 
-export function joinRoom(roomCode) {
-  return api(`/api/rooms/${encodeURIComponent(roomCode)}/join`, { method: 'POST' })
+export function createRoom(displayName) {
+  return api('/api/rooms', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ displayName: displayName || undefined }),
+  })
 }
 
-export function spectateRoom(roomCode) {
-  return api(`/api/rooms/${encodeURIComponent(roomCode)}/spectate`, { method: 'POST' })
+export function joinRoom(roomCode, displayName) {
+  return api(`/api/rooms/${encodeURIComponent(roomCode)}/join`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ displayName: displayName || undefined }),
+  })
+}
+
+export function spectateRoom(roomCode, displayName) {
+  return api(`/api/rooms/${encodeURIComponent(roomCode)}/spectate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ displayName: displayName || undefined }),
+  })
 }
 
 export function leaveRoom(roomCode) {

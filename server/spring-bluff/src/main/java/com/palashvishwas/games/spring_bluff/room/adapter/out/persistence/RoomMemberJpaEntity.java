@@ -39,6 +39,9 @@ public class RoomMemberJpaEntity {
 	@Column(name = "role_code", nullable = false, length = 32)
 	private RoomMemberRole role;
 
+	@Column(name = "display_name", length = 64)
+	private String displayName;
+
 	@Column(name = "joined_at", nullable = false)
 	private Instant joinedAt;
 
@@ -51,12 +54,14 @@ public class RoomMemberJpaEntity {
 			ActorType actorType,
 			String actorId,
 			RoomMemberRole role,
+			String displayName,
 			Instant joinedAt) {
 		this.id = id;
 		this.roomId = roomId;
 		this.actorType = actorType;
 		this.actorId = actorId;
 		this.role = role;
+		this.displayName = displayName;
 		this.joinedAt = joinedAt;
 	}
 
@@ -78,6 +83,10 @@ public class RoomMemberJpaEntity {
 
 	RoomMemberRole getRole() {
 		return role;
+	}
+
+	String getDisplayName() {
+		return displayName;
 	}
 
 	Instant getJoinedAt() {

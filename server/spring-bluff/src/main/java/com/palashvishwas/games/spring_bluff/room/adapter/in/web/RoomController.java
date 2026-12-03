@@ -17,6 +17,7 @@ import com.palashvishwas.games.spring_bluff.actor.application.port.in.CurrentAct
 import com.palashvishwas.games.spring_bluff.actor.domain.Actor;
 import com.palashvishwas.games.spring_bluff.actor.domain.ActorType;
 import com.palashvishwas.games.spring_bluff.platform.exception.ValidationException;
+import com.palashvishwas.games.spring_bluff.room.adapter.in.web.request.DisplayNameRequest;
 import com.palashvishwas.games.spring_bluff.room.adapter.in.web.request.RemovePlayerRequest;
 import com.palashvishwas.games.spring_bluff.room.adapter.in.web.response.RoomResponse;
 import com.palashvishwas.games.spring_bluff.room.application.command.CreateRoomCommand;
@@ -24,6 +25,7 @@ import com.palashvishwas.games.spring_bluff.room.application.command.RemovePlaye
 import com.palashvishwas.games.spring_bluff.room.application.command.RoomActorCommand;
 import com.palashvishwas.games.spring_bluff.room.application.port.in.CreateRoomUseCase;
 import com.palashvishwas.games.spring_bluff.room.application.port.in.DeleteRoomUseCase;
+import com.palashvishwas.games.spring_bluff.room.application.port.in.GetRoomUseCase;
 import com.palashvishwas.games.spring_bluff.room.application.port.in.JoinRoomUseCase;
 import com.palashvishwas.games.spring_bluff.room.application.port.in.LeaveRoomUseCase;
 import com.palashvishwas.games.spring_bluff.room.application.port.in.ListRoomsUseCase;
@@ -32,10 +34,7 @@ import com.palashvishwas.games.spring_bluff.room.application.port.in.RemovePlaye
 
 /**
  * Room HTTP API. Public identity is room {@code code} (not numeric id).
- * <p>
- * {@code @PreAuthorize} delegates to {@code roomSecurity} (Spring Security edge).
- * Use cases still enforce permissions via {@code RoomPermissionService} so rules
- * hold even if called outside this controller.
+ * Membership commands stay on HTTP; WebSocket only pushes presence/events.
  */
 @RestController
 @RequestMapping("/api/rooms")
@@ -48,6 +47,7 @@ public class RoomController {
 	private final RemovePlayerUseCase removePlayerUseCase;
 	private final DeleteRoomUseCase deleteRoomUseCase;
 	private final ListRoomsUseCase listRoomsUseCase;
+	private final GetRoomUseCase getRoomUseCase;
 	private final CurrentActor currentActor;
 	private final RoomCodeResolver roomCodeResolver;
 
@@ -59,6 +59,7 @@ public class RoomController {
 			RemovePlayerUseCase removePlayerUseCase,
 			DeleteRoomUseCase deleteRoomUseCase,
 			ListRoomsUseCase listRoomsUseCase,
+			GetRoomUseCase getRoomUseCase,
 			CurrentActor currentActor,
 			RoomCodeResolver roomCodeResolver) {
 		this.createRoomUseCase = createRoomUseCase;
@@ -68,6 +69,7 @@ public class RoomController {
 		this.removePlayerUseCase = removePlayerUseCase;
 		this.deleteRoomUseCase = deleteRoomUseCase;
 		this.listRoomsUseCase = listRoomsUseCase;
+		this.getRoomUseCase = getRoomUseCase;
 		this.currentActor = currentActor;
 		this.roomCodeResolver = roomCodeResolver;
 	}
@@ -81,28 +83,47 @@ public class RoomController {
 				.toList();
 	}
 
+	@GetMapping("/{roomCode}")
+	@PreAuthorize("@roomSecurity.canGetRoom(#roomCode)")
+	public RoomResponse get(@PathVariable String roomCode) {
+		Actor actor = currentActor.requireActor();
+		Long roomId = roomCodeResolver.requireRoomId(roomCode);
+		return RoomResponse.from(getRoomUseCase.getForMember(roomId, actor), actor);
+	}
+
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
 	@PreAuthorize("@roomSecurity.canCreateRoom()")
-	public RoomResponse create() {
+	public RoomResponse create(@RequestBody(required = false) DisplayNameRequest request) {
 		Actor actor = currentActor.requireActor();
-		return RoomResponse.from(createRoomUseCase.create(new CreateRoomCommand(actor)), actor);
+		String displayName = request == null ? null : request.getDisplayName();
+		return RoomResponse.from(createRoomUseCase.create(new CreateRoomCommand(actor, displayName)), actor);
 	}
 
 	@PostMapping("/{roomCode}/join")
 	@PreAuthorize("@roomSecurity.canJoinRoom(#roomCode)")
-	public RoomResponse join(@PathVariable String roomCode) {
+	public RoomResponse join(
+			@PathVariable String roomCode,
+			@RequestBody(required = false) DisplayNameRequest request) {
 		Actor actor = currentActor.requireActor();
 		Long roomId = roomCodeResolver.requireRoomId(roomCode);
-		return RoomResponse.from(joinRoomUseCase.joinAsPlayer(new RoomActorCommand(roomId, actor)), actor);
+		String displayName = request == null ? null : request.getDisplayName();
+		return RoomResponse.from(
+				joinRoomUseCase.joinAsPlayer(new RoomActorCommand(roomId, actor, displayName)),
+				actor);
 	}
 
 	@PostMapping("/{roomCode}/spectate")
 	@PreAuthorize("@roomSecurity.canSpectateRoom(#roomCode)")
-	public RoomResponse spectate(@PathVariable String roomCode) {
+	public RoomResponse spectate(
+			@PathVariable String roomCode,
+			@RequestBody(required = false) DisplayNameRequest request) {
 		Actor actor = currentActor.requireActor();
 		Long roomId = roomCodeResolver.requireRoomId(roomCode);
-		return RoomResponse.from(joinRoomUseCase.joinAsSpectator(new RoomActorCommand(roomId, actor)), actor);
+		String displayName = request == null ? null : request.getDisplayName();
+		return RoomResponse.from(
+				joinRoomUseCase.joinAsSpectator(new RoomActorCommand(roomId, actor, displayName)),
+				actor);
 	}
 
 	@PostMapping("/{roomCode}/leave")

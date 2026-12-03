@@ -81,6 +81,16 @@ public class Room {
 		return new Room(id, code, name, admin, locked, RoomStatus.DELETED, createdAt, Instant.now());
 	}
 
+	public Room withAdmin(Actor newAdmin) {
+		if (newAdmin == null) {
+			throw new ValidationException("Admin actor is required");
+		}
+		if (newAdmin.equals(admin)) {
+			return this;
+		}
+		return new Room(id, code, name, newAdmin, locked, status, createdAt, Instant.now());
+	}
+
 	public void ensureJoinable() {
 		ensureOpen();
 		if (locked) {
