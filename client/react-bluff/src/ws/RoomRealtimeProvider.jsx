@@ -11,6 +11,7 @@ export default function RoomRealtimeProvider({ roomCode, onEvent, onRoomSync, ch
   const [status, setStatus] = useState('idle')
   const onEventRef = useRef(onEvent)
   const onRoomSyncRef = useRef(onRoomSync)
+  const socketRef = useRef(null)
 
   useEffect(() => {
     onEventRef.current = onEvent
@@ -24,6 +25,7 @@ export default function RoomRealtimeProvider({ roomCode, onEvent, onRoomSync, ch
     const code = (roomCode || '').toUpperCase()
     if (!code) {
       setStatus('idle')
+      socketRef.current = null
       return undefined
     }
 
@@ -49,16 +51,32 @@ export default function RoomRealtimeProvider({ roomCode, onEvent, onRoomSync, ch
           })
       },
     })
+    socketRef.current = handle
 
     return () => {
       active = false
+      socketRef.current = null
       handle.close()
       setStatus('idle')
     }
   }, [roomCode])
 
+  function sendChatMessage(text) {
+    const handle = socketRef.current
+    if (!handle?.sendChat) {
+      throw new Error('Not connected')
+    }
+    handle.sendChat(text)
+  }
+
   return (
-    <RoomRealtimeContext.Provider value={{ status, roomCode: (roomCode || '').toUpperCase() }}>
+    <RoomRealtimeContext.Provider
+      value={{
+        status,
+        roomCode: (roomCode || '').toUpperCase(),
+        sendChatMessage,
+      }}
+    >
       {children}
     </RoomRealtimeContext.Provider>
   )

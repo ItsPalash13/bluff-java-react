@@ -1,0 +1,3 @@
+# Room chat is fan-out only for v1
+
+We want light table talk in the room UI without a chat product yet. We chose Approach A in [chat/docs/storage-approaches.md](../server/spring-bluff/src/main/java/com/palashvishwas/games/spring_bluff/chat/docs/storage-approaches.md): inbound command (STOMP SEND preferred; HTTP POST kept as a second adapter) + STOMP `CHAT_MESSAGE_ADDED` fan-out, no server retention; the React client holds messages for the open session. See [chat/docs/adapters.md](../server/spring-bluff/src/main/java/com/palashvishwas/games/spring_bluff/chat/docs/adapters.md). In-memory buffers and persisted stores remain documented alternatives when history or multi-instance chat is required.

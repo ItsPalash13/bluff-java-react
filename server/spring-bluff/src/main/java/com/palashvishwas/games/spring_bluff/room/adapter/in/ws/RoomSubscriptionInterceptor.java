@@ -62,6 +62,11 @@ public class RoomSubscriptionInterceptor implements ChannelInterceptor {
 			// After we return, websoc5 (SimpleBroker in Spring) registers the subscription.
 			return message;
 		}
+		// SEND to /app/... (e.g. chat) — membership gate before @MessageMapping
+		if (StompCommand.SEND.equals(accessor.getCommand())) {
+			authorizeSend(accessor);
+			return message;
+		}
 		// websoc8 — polite leave of topic / STOMP disconnect
 		if (StompCommand.UNSUBSCRIBE.equals(accessor.getCommand()) || StompCommand.DISCONNECT.equals(accessor.getCommand())) {
 			handleDetach(accessor);
@@ -76,6 +81,28 @@ public class RoomSubscriptionInterceptor implements ChannelInterceptor {
 			return;
 		}
 		String roomCode = destination.substring("/topic/rooms/".length()).trim().toUpperCase();
+		authorizeRoomMember(accessor, roomCode, true);
+	}
+
+	/**
+	 * Gate client SEND to room-scoped app destinations (chat today).
+	 * Example: {@code /app/rooms/{code}/chat}.
+	 */
+	private void authorizeSend(StompHeaderAccessor accessor) {
+		String destination = accessor.getDestination();
+		if (destination == null || !destination.startsWith("/app/rooms/")) {
+			return;
+		}
+		String rest = destination.substring("/app/rooms/".length());
+		int slash = rest.indexOf('/');
+		String roomCode = (slash < 0 ? rest : rest.substring(0, slash)).trim().toUpperCase();
+		if (roomCode.isBlank() || roomCode.contains("/")) {
+			throw new ForbiddenException("Invalid room destination");
+		}
+		authorizeRoomMember(accessor, roomCode, false);
+	}
+
+	private void authorizeRoomMember(StompHeaderAccessor accessor, String roomCode, boolean stashForPresence) {
 		if (roomCode.isBlank() || roomCode.contains("/")) {
 			throw new ForbiddenException("Invalid room topic");
 		}
@@ -83,6 +110,9 @@ public class RoomSubscriptionInterceptor implements ChannelInterceptor {
 		Long roomId = roomCodeResolver.requireRoomId(roomCode);
 		if (!roomPresence.isMember(roomId, actor)) {
 			throw new ForbiddenException("Not a member of this room");
+		}
+		if (!stashForPresence) {
+			return;
 		}
 		Map<String, Object> attrs = accessor.getSessionAttributes();
 		if (attrs != null) {

@@ -63,8 +63,8 @@ public class RoomSecurity {
 		return hasInRoomPermission(roomCode, PermissionCodes.LEAVE_ROOM);
 	}
 
-	/** Member-only room chat (fan-out comments). */
-	public boolean canPostComment(String roomCode) {
+	/** Member-only room chat (fan-out). */
+	public boolean canPostChat(String roomCode) {
 		return hasInRoomPermission(roomCode, PermissionCodes.LEAVE_ROOM);
 	}
 

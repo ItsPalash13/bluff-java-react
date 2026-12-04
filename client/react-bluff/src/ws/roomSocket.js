@@ -69,6 +69,20 @@ export function subscribeToRoom(roomCode, { onEvent, onStatus, onSubscribed }) {
   client.activate()
 
   return {
+    /**
+     * Preferred chat path: STOMP SEND /app/rooms/{code}/chat.
+     * HTTP POST /api/rooms/{code}/chat remains for the alternate adapter.
+     */
+    sendChat(text) {
+      if (closed || !client.connected) {
+        throw new Error('Not connected')
+      }
+      client.publish({
+        destination: `/app/rooms/${code}/chat`,
+        body: JSON.stringify({ text }),
+        headers: { 'content-type': 'application/json' },
+      })
+    },
     close() {
       closed = true
       if (timer) {

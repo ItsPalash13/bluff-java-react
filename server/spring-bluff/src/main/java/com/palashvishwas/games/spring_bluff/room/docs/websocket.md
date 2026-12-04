@@ -2,6 +2,9 @@
 
 How `adapter.in.ws` connects to presence and STOMP. HTTP still owns create/join/leave/remove; WebSocket only carries presence + push.
 
+**Terminology + diagrams (channels, interceptor, `/app` vs `/topic`, publishers):**  
+[platform messaging STOMP guide](../../platform/messaging/docs/stomp-guide.md)
+
 Related: [call-graph.md](./call-graph.md), repo [horizontal scaling notes](../../../../../../../../../../../docs/room-horizontal-scaling.md).
 
 ---
@@ -38,14 +41,14 @@ Grep tip: search `websoc` under `room/`.
 | `RoomSubscriptionInterceptor` | `ChannelInterceptor` | Authorize CONNECT/SUBSCRIBE; stash session attrs; detach on UNSUBSCRIBE/DISCONNECT |
 | `RoomSessionSubscribeListener` | `@EventListener` | After subscribe is registered → `RoomPresencePort.attach` |
 | `RoomSessionDisconnectListener` | `@EventListener` | Hard socket drop → `RoomPresencePort.detach` |
-| `RoomStompEventPublisher` | `@EventListener` | `RoomRealtimeEvent` → STOMP `/topic/rooms/{code}` |
 
 Outside this package but on the same path:
 
 | Class | Role |
 |---|---|
 | `platform.messaging.WebSocketConfig` | Shared `/ws` + SimpleBroker + heartbeats |
-| `SpringRoomEventPublisher` | Implements `RoomEventPublisher` → Spring `ApplicationEvent` |
+| `SpringRoomEventPublisher` (`adapter.out.messaging`) | Implements `RoomEventPublisher` → Spring `ApplicationEvent` |
+| `RoomStompEventPublisher` (`adapter.out.messaging`) | App event → STOMP `/topic/rooms/{code}` (outbound fan-out) |
 | `RoomPresenceService` | Implements `RoomPresencePort` (attach/detach/grace) |
 | `MemberRemovalService` | Membership delete after leave / kick / grace expiry |
 
@@ -154,8 +157,8 @@ Application code never depends on `SimpMessagingTemplate`. The Spring event hop 
 ### `RoomSessionDisconnectListener`
 - `onDisconnect(SessionDisconnectEvent)` — read attrs; `detach` with `event.getSessionId()`
 
-### `RoomStompEventPublisher`
-- `onRoomEvent(RoomRealtimeEvent)` — map to `RoomEventResponse`, send to topic
+### `RoomStompEventPublisher` (`adapter.out.messaging`)
+- `onRoomEvent(RoomRealtimeEvent)` — map to `RoomEventResponse`, send to topic (outbound; not under `adapter.in.ws`)
 
 ---
 
@@ -172,13 +175,13 @@ Application code never depends on `SimpMessagingTemplate`. The Spring event hop 
 | `ROOM_CLOSED` | `MemberRemovalService` | Last member gone; room deleted |
 | `ROOM_SNAPSHOT` | (available on event API) | Full resync payload if used |
 
-Same topic also carries **comment** fan-out (sibling module, not room membership):
+Same topic also carries **chat** fan-out (sibling module, not room membership):
 
 | `type` | Producer | Meaning |
 |---|---|---|
-| `COMMENT_ADDED` | `PostCommentService` → `CommentStompEventPublisher` | Ephemeral chat; no server history (see `comment/docs/storage-approaches.md`) |
+| `CHAT_MESSAGE_ADDED` | `SendChatMessageService` → `ChatStompEventPublisher` | Ephemeral chat; inbound via STOMP SEND `/app/rooms/{code}/chat` (or HTTP POST); see `chat/docs/adapters.md` |
 
-Client also HTTP-resyncs via `GET /api/rooms/{code}` after subscribe (room state only — comments are session-local).
+Client also HTTP-resyncs via `GET /api/rooms/{code}` after subscribe (room state only — chat is session-local).
 
 ---
 

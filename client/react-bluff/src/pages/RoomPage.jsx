@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import * as actorApi from '../api/actor'
-import * as commentsApi from '../api/comments'
 import * as roomsApi from '../api/rooms'
 import { useAuth } from '../auth/useAuth'
 import { allowsAnonymous } from '../config'
@@ -27,7 +26,7 @@ export default function RoomPage() {
   const [pending, setPending] = useState(false)
   const [loading, setLoading] = useState(!location.state?.room)
   const [toasts, setToasts] = useState([])
-  const [comments, setComments] = useState([])
+  const [chatMessages, setChatMessages] = useState([])
   const revisionRef = useRef(room?.revision ?? 0)
   const toastIdRef = useRef(0)
   const meRef = useRef(null)
@@ -39,7 +38,7 @@ export default function RoomPage() {
   }, [me])
 
   useEffect(() => {
-    setComments([])
+    setChatMessages([])
   }, [roomCode])
 
   function pushToast(text) {
@@ -50,15 +49,15 @@ export default function RoomPage() {
     }, 4000)
   }
 
-  const appendComment = useCallback((comment) => {
-    if (!comment?.id) {
+  const appendChatMessage = useCallback((message) => {
+    if (!message?.id) {
       return
     }
-    setComments((prev) => {
-      if (prev.some((item) => item.id === comment.id)) {
+    setChatMessages((prev) => {
+      if (prev.some((item) => item.id === message.id)) {
         return prev
       }
-      const next = [...prev, comment]
+      const next = [...prev, message]
       return next.length > 50 ? next.slice(-50) : next
     })
   }, [])
@@ -97,9 +96,9 @@ export default function RoomPage() {
       }
 
       switch (event.type) {
-        case 'COMMENT_ADDED':
-          appendComment({
-            id: event.commentId,
+        case 'CHAT_MESSAGE_ADDED':
+          appendChatMessage({
+            id: event.messageId,
             roomCode: event.roomCode,
             actorType: event.actorType,
             actorId: event.actorId,
@@ -156,7 +155,7 @@ export default function RoomPage() {
           mergeEventRoom(event.room)
       }
     },
-    [appendComment, applyRoom, navigate, roomCode],
+    [appendChatMessage, applyRoom, navigate, roomCode],
   )
 
   useEffect(() => {
@@ -282,12 +281,6 @@ export default function RoomPage() {
     }
   }
 
-  async function onPostComment(text) {
-    const posted = await commentsApi.postComment(roomCode, text)
-    appendComment(posted)
-    return posted
-  }
-
   if (!ready || loading) {
     return (
       <main className="screen">
@@ -350,8 +343,7 @@ export default function RoomPage() {
         error={error}
         pending={pending}
         toasts={toasts}
-        comments={comments}
-        onPostComment={onPostComment}
+        chatMessages={chatMessages}
         onLock={() => run(() => roomsApi.lockRoom(roomCode))}
         onUnlock={() => run(() => roomsApi.unlockRoom(roomCode))}
         onLeave={onLeave}
@@ -368,15 +360,14 @@ function RoomSession({
   error,
   pending,
   toasts,
-  comments,
-  onPostComment,
+  chatMessages,
   onLock,
   onUnlock,
   onLeave,
   onRemoveMember,
   onDelete,
 }) {
-  const { status: socketStatus } = useRoomRealtime()
+  const { status: socketStatus, sendChatMessage } = useRoomRealtime()
   const isAdmin = Boolean(room.admin)
   const members = Array.isArray(room.members) ? room.members : []
   const myKey = me ? actorKey(me.type, me.id) : null
@@ -390,9 +381,9 @@ function RoomSession({
     if (el) {
       el.scrollTop = el.scrollHeight
     }
-  }, [comments])
+  }, [chatMessages])
 
-  async function submitComment(event) {
+  function submitChatMessage(event) {
     event.preventDefault()
     const text = draft.trim()
     if (!text || sending) {
@@ -401,7 +392,8 @@ function RoomSession({
     setChatError('')
     setSending(true)
     try {
-      await onPostComment(text)
+      // STOMP SEND; message appears via CHAT_MESSAGE_ADDED fan-out (incl. self).
+      sendChatMessage(text)
       setDraft('')
     } catch (err) {
       setChatError(err.message || 'Could not send')
@@ -496,22 +488,22 @@ function RoomSession({
           </div>
 
           <ul className="chat-log" ref={chatLogRef}>
-            {comments.length === 0 ? (
+            {chatMessages.length === 0 ? (
               <li>
                 <p className="chat-log__empty">No messages yet.</p>
               </li>
             ) : (
-              comments.map((comment) => (
-                <li key={comment.id} className="chat-message">
+              chatMessages.map((message) => (
+                <li key={message.id} className="chat-message">
                   <div className="chat-message__meta">
                     <span className="chat-message__author">
-                      {comment.displayName || `${comment.actorType}:${comment.actorId}`}
+                      {message.displayName || `${message.actorType}:${message.actorId}`}
                     </span>
-                    <time dateTime={comment.createdAt}>
-                      {formatChatTime(comment.createdAt)}
+                    <time dateTime={message.createdAt}>
+                      {formatChatTime(message.createdAt)}
                     </time>
                   </div>
-                  <p className="chat-message__text">{comment.text}</p>
+                  <p className="chat-message__text">{message.text}</p>
                 </li>
               ))
             )}
@@ -519,10 +511,10 @@ function RoomSession({
 
           {chatError ? <p className="error">{chatError}</p> : null}
 
-          <form className="chat-form" onSubmit={submitComment}>
+          <form className="chat-form" onSubmit={submitChatMessage}>
             <input
               type="text"
-              name="comment"
+              name="chat"
               maxLength={500}
               placeholder="Say something…"
               value={draft}
