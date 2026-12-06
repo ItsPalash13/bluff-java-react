@@ -13,6 +13,7 @@ public final class PermissionCodes {
 	public static final String REMOVE_PLAYER = "REMOVE_PLAYER";
 	public static final String LOCK_ROOM = "LOCK_ROOM";
 	public static final String UNLOCK_ROOM = "UNLOCK_ROOM";
+	public static final String START_GAME = "START_GAME";
 	public static final String VIEW_ALL_ROOMS = "VIEW_ALL_ROOMS";
 	public static final String DELETE_ROOMS = "DELETE_ROOMS";
 	public static final String ADD_USER = "ADD_USER";

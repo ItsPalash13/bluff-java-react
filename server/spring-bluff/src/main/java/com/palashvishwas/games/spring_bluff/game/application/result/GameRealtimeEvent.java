@@ -1,0 +1,24 @@
+package com.palashvishwas.games.spring_bluff.game.application.result;
+
+import com.palashvishwas.games.spring_bluff.identity.actor.domain.Actor;
+
+/**
+ * Broadcast on the room topic. Carries public state only; hands are fetched per player over HTTP.
+ */
+public record GameRealtimeEvent(
+		String type,
+		String roomCode,
+		GameSnapshot game,
+		Actor subject,
+		String reason) {
+
+	public static final String GAME_STARTED = "GAME_STARTED";
+	public static final String GAME_PLAYER_DISCONNECTED = "GAME_PLAYER_DISCONNECTED";
+	public static final String GAME_PLAYER_RECONNECTED = "GAME_PLAYER_RECONNECTED";
+	public static final String GAME_PLAYER_REMOVED = "GAME_PLAYER_REMOVED";
+	public static final String GAME_ABORTED = "GAME_ABORTED";
+
+	public static GameRealtimeEvent of(String type, GameSnapshot game, Actor subject, String reason) {
+		return new GameRealtimeEvent(type, game.roomCode(), game, subject, reason);
+	}
+}

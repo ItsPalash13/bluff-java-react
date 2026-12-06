@@ -8,6 +8,9 @@ import com.palashvishwas.games.spring_bluff.platform.exception.ValidationExcepti
 
 public class Room {
 
+	/** Seats for players (room admin counts as a player; spectators do not). */
+	public static final int MAX_PLAYERS = 4;
+
 	private final Long id;
 	private final String code;
 	private final String name;

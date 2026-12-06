@@ -76,6 +76,10 @@ public class RoomSecurity {
 		return hasInRoomPermission(roomCode, PermissionCodes.UNLOCK_ROOM);
 	}
 
+	public boolean canStartGame(String roomCode) {
+		return hasInRoomPermission(roomCode, PermissionCodes.START_GAME);
+	}
+
 	public boolean canRemovePlayer(String roomCode) {
 		return hasInRoomPermission(roomCode, PermissionCodes.REMOVE_PLAYER);
 	}

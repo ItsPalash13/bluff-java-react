@@ -59,6 +59,9 @@ public class JoinRoomService implements JoinRoomUseCase {
 		if (roomMemberRepository.existsByRoomIdAndActor(room.getId(), command.actor())) {
 			throw new ConflictException("Already in this room");
 		}
+		if (role == RoomMemberRole.PLAYER && seatedPlayers(room.getId()) >= Room.MAX_PLAYERS) {
+			throw new ConflictException("Room is full");
+		}
 		RoomMember member = roomMemberRepository.save(RoomMember.join(
 				room.getId(),
 				command.actor(),
@@ -69,5 +72,11 @@ public class JoinRoomService implements JoinRoomUseCase {
 		MemberView memberView = roomState.toMemberView(member, false);
 		eventPublisher.publish(RoomRealtimeEvent.memberJoined(room.getCode(), revision, memberView, detail));
 		return RoomView.from(detail);
+	}
+
+	private long seatedPlayers(Long roomId) {
+		return roomMemberRepository.findByRoomId(roomId).stream()
+				.filter(member -> member.getRole() != RoomMemberRole.SPECTATOR)
+				.count();
 	}
 }
