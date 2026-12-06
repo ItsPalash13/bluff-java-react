@@ -37,3 +37,18 @@ A **Role** that grants **Permissions** for the whole system. Assigned to a **Use
 
 **Room membership role**:
 A **Role** an **Actor** holds only inside a specific **Room** (for example `PLAYER`, `ROOM_ADMIN`, `SPECTATOR`).
+
+**Card**:
+A single playing card identified by a **Rank** and a **Suit**.
+_Avoid_: Tile, token
+
+**Rank**:
+The face value of a **Card** (Ace through King).
+_Avoid_: Value, number (when you mean the named face)
+
+**Suit**:
+One of Clubs, Diamonds, Hearts, or Spades on a **Card**.
+
+**Deck**:
+An ordered pile of **Cards**, with a defined top used for dealing and drawing.
+_Avoid_: Stack (when you mean the full pile), shoe
