@@ -328,3 +328,70 @@ a {
   font-size: 0.9rem;
   box-shadow: 0 10px 24px rgb(0 0 0 / 30%);
 }
+
+.game-start {
+  display: grid;
+  gap: 10px;
+}
+
+.game-start__field {
+  display: grid;
+  gap: 6px;
+  font-size: 0.92rem;
+}
+
+.game-start__field select {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #d5c7b0;
+  border-radius: 10px;
+  background: #fffdf8;
+  font: inherit;
+}
+
+.game-panel {
+  display: grid;
+  gap: 12px;
+}
+
+.hand {
+  display: grid;
+  gap: 8px;
+}
+
+.hand__title {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.hand__cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.playing-card {
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 62px;
+  padding: 6px;
+  border-radius: 8px;
+  border: 1px solid #d5c7b0;
+  background: #fffdf8;
+  box-shadow: 0 2px 0 #e4d8c4;
+}
+
+.playing-card__rank {
+  font-weight: 700;
+  font-size: 0.95rem;
+  line-height: 1;
+}
+
+.playing-card__suit {
+  font-size: 1.05rem;
+  line-height: 1;
+}

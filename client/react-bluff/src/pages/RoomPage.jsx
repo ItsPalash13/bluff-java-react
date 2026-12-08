@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import * as actorApi from '../api/actor'
+import * as gameApi from '../api/game'
+import { ApiError } from '../api/http'
 import * as roomsApi from '../api/rooms'
 import { useAuth } from '../auth/useAuth'
 import { allowsAnonymous } from '../config'
@@ -9,8 +11,20 @@ import RoomRealtimeProvider from '../ws/RoomRealtimeProvider'
 import { useRoomRealtime } from '../ws/roomRealtimeContext'
 import { memberLabel } from '../ws/roomSocket'
 
+const MIN_PLAYERS = 2
+const MIN_CARDS_PER_PLAYER = 5
+const DECK_SIZE = 52
+
 function actorKey(type, id) {
   return `${type}:${id}`
+}
+
+function seatedMembers(members) {
+  return (Array.isArray(members) ? members : []).filter((member) => member.role !== 'SPECTATOR')
+}
+
+function maxCardsPerPlayer(playerCount) {
+  return Math.floor(DECK_SIZE / playerCount)
 }
 
 export default function RoomPage() {
@@ -27,9 +41,33 @@ export default function RoomPage() {
   const [loading, setLoading] = useState(!location.state?.room)
   const [toasts, setToasts] = useState([])
   const [chatMessages, setChatMessages] = useState([])
+  const [game, setGame] = useState(null)
+  const [hand, setHand] = useState([])
   const revisionRef = useRef(room?.revision ?? 0)
   const toastIdRef = useRef(0)
   const meRef = useRef(null)
+
+  const applyGame = useCallback((payload) => {
+    if (!payload?.game) {
+      setGame(null)
+      setHand([])
+      return
+    }
+    setGame(payload.game)
+    setHand(Array.isArray(payload.hand) ? payload.hand : [])
+  }, [])
+
+  const refreshGame = useCallback(async () => {
+    try {
+      applyGame(await gameApi.getGame(roomCode))
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 404) {
+        applyGame(null)
+        return
+      }
+      throw err
+    }
+  }, [applyGame, roomCode])
 
   const isGuest = allowsAnonymous && !user
 
@@ -39,6 +77,8 @@ export default function RoomPage() {
 
   useEffect(() => {
     setChatMessages([])
+    setGame(null)
+    setHand([])
   }, [roomCode])
 
   function pushToast(text) {
@@ -135,6 +175,8 @@ export default function RoomPage() {
               event.reason === 'REMOVED' ? 'You were removed from the room' : 'You left the room',
             )
             setRoom(null)
+            setGame(null)
+            setHand([])
             navigate('/', { replace: true })
             break
           }
@@ -149,13 +191,36 @@ export default function RoomPage() {
         case 'ROOM_CLOSED':
           pushToast('Room closed')
           setRoom(null)
+          setGame(null)
+          setHand([])
           navigate('/', { replace: true })
+          break
+        case 'GAME_STARTED':
+          pushToast('Game started')
+          void refreshGame().catch(() => {
+            if (event.game) {
+              setGame(event.game)
+            }
+          })
+          break
+        case 'GAME_PLAYER_DISCONNECTED':
+        case 'GAME_PLAYER_RECONNECTED':
+        case 'GAME_PLAYER_REMOVED':
+        case 'GAME_ABORTED':
+          if (event.game) {
+            setGame(event.game)
+          } else {
+            void refreshGame().catch(() => {})
+          }
+          if (event.type === 'GAME_ABORTED') {
+            pushToast('Game aborted')
+          }
           break
         default:
           mergeEventRoom(event.room)
       }
     },
-    [appendChatMessage, applyRoom, navigate, roomCode],
+    [appendChatMessage, applyRoom, navigate, refreshGame, roomCode],
   )
 
   useEffect(() => {
@@ -204,6 +269,21 @@ export default function RoomPage() {
       active = false
     }
   }, [applyRoom, roomCode, location.state?.room, ready])
+
+  useEffect(() => {
+    if (!ready || !room) {
+      return
+    }
+    let active = true
+    refreshGame().catch(() => {
+      if (active) {
+        applyGame(null)
+      }
+    })
+    return () => {
+      active = false
+    }
+  }, [ready, room?.code, refreshGame, applyGame])
 
   async function run(action) {
     setError('')
@@ -281,6 +361,19 @@ export default function RoomPage() {
     }
   }
 
+  async function onStartGame(cardsPerPlayer) {
+    setError('')
+    setPending(true)
+    try {
+      applyGame(await gameApi.startGame(roomCode, cardsPerPlayer))
+      applyRoom(await roomsApi.getRoom(roomCode))
+    } catch (err) {
+      setError(err.message || 'Could not start game')
+    } finally {
+      setPending(false)
+    }
+  }
+
   if (!ready || loading) {
     return (
       <main className="screen">
@@ -340,6 +433,8 @@ export default function RoomPage() {
       <RoomSession
         room={room}
         me={me}
+        game={game}
+        hand={hand}
         error={error}
         pending={pending}
         toasts={toasts}
@@ -349,6 +444,7 @@ export default function RoomPage() {
         onLeave={onLeave}
         onRemoveMember={onRemoveMember}
         onDelete={onDelete}
+        onStartGame={onStartGame}
       />
     </RoomRealtimeProvider>
   )
@@ -357,6 +453,8 @@ export default function RoomPage() {
 function RoomSession({
   room,
   me,
+  game,
+  hand,
   error,
   pending,
   toasts,
@@ -366,15 +464,31 @@ function RoomSession({
   onLeave,
   onRemoveMember,
   onDelete,
+  onStartGame,
 }) {
   const { status: socketStatus, fatal: socketFatal, sendChatMessage } = useRoomRealtime()
   const isAdmin = Boolean(room.admin)
   const members = Array.isArray(room.members) ? room.members : []
+  const players = seatedMembers(members)
+  const playerCount = players.length
+  const cardsMax = playerCount >= MIN_PLAYERS ? maxCardsPerPlayer(playerCount) : MIN_CARDS_PER_PLAYER
+  const allPlayersOnline = players.length > 0 && players.every((member) => member.online)
+  const canStart =
+    isAdmin &&
+    !game &&
+    playerCount >= MIN_PLAYERS &&
+    playerCount <= 4 &&
+    allPlayersOnline
   const myKey = me ? actorKey(me.type, me.id) : null
   const [draft, setDraft] = useState('')
   const [chatError, setChatError] = useState('')
   const [sending, setSending] = useState(false)
+  const [cardsPerPlayer, setCardsPerPlayer] = useState(MIN_CARDS_PER_PLAYER)
   const chatLogRef = useRef(null)
+
+  useEffect(() => {
+    setCardsPerPlayer((prev) => Math.min(Math.max(prev, MIN_CARDS_PER_PLAYER), cardsMax))
+  }, [cardsMax])
 
   useEffect(() => {
     const el = chatLogRef.current
@@ -463,6 +577,59 @@ function RoomSession({
             </ul>
           </div>
 
+          <div className="stack">
+            <h2 className="section-title">Game</h2>
+            {game ? (
+              <GamePanel game={game} hand={hand} me={me} />
+            ) : (
+              <>
+                <p className="muted">
+                  Needs {MIN_PLAYERS}–4 seated players, all online. Deal {MIN_CARDS_PER_PLAYER}–
+                  {playerCount >= MIN_PLAYERS ? cardsMax : '…'} cards each from one deck.
+                </p>
+                {isAdmin ? (
+                  <div className="game-start">
+                    <label className="game-start__field">
+                      Cards per player
+                      <select
+                        value={cardsPerPlayer}
+                        disabled={pending || playerCount < MIN_PLAYERS}
+                        onChange={(event) => setCardsPerPlayer(Number(event.target.value))}
+                      >
+                        {Array.from(
+                          { length: Math.max(0, cardsMax - MIN_CARDS_PER_PLAYER + 1) },
+                          (_, index) => MIN_CARDS_PER_PLAYER + index,
+                        ).map((value) => (
+                          <option key={value} value={value}>
+                            {value}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <button
+                      type="button"
+                      disabled={pending || !canStart}
+                      onClick={() => onStartGame(cardsPerPlayer)}
+                    >
+                      {pending ? 'Starting…' : 'Start game'}
+                    </button>
+                    {!canStart ? (
+                      <p className="muted">
+                        {playerCount < MIN_PLAYERS
+                          ? `Waiting for players (${playerCount}/${MIN_PLAYERS})`
+                          : !allPlayersOnline
+                            ? 'All players must be online'
+                            : 'Cannot start yet'}
+                      </p>
+                    ) : null}
+                  </div>
+                ) : (
+                  <p className="muted">Waiting for admin to start the game.</p>
+                )}
+              </>
+            )}
+          </div>
+
           <div className="actions">
             {room.locked ? (
               <button type="button" disabled={pending} onClick={onUnlock}>
@@ -543,6 +710,86 @@ function RoomSession({
       </div>
     </main>
   )
+}
+
+function GamePanel({ game, hand, me }) {
+  const myKey = me ? actorKey(me.type, me.id) : null
+  const leadKey = game.lead ? actorKey(game.lead.actorType, game.lead.actorId) : null
+  const players = Array.isArray(game.players) ? game.players : []
+
+  return (
+    <div className="game-panel">
+      <p className="lede">
+        {game.status}
+        {game.roundStatus ? ` · round ${game.roundStatus}` : ''}
+        {' · '}
+        {game.cardsPerPlayer} cards each
+        {game.outOfPlayCount > 0 ? ` · ${game.outOfPlayCount} out of play` : ''}
+      </p>
+      <ul className="member-list">
+        {players.map((player) => {
+          const key = actorKey(player.actorType, player.actorId)
+          return (
+            <li key={key} className="member-row">
+              <span>
+                {player.displayName || key}
+                {myKey === key ? <span className="muted"> · you</span> : null}
+                {leadKey === key ? <span className="muted"> · lead</span> : null}
+              </span>
+              <span className="member-row__meta">
+                <span className="badge">{player.status}</span>
+                <span className="muted">{player.cardCount} cards</span>
+              </span>
+            </li>
+          )
+        })}
+      </ul>
+      <div className="hand">
+        <h3 className="hand__title">Your hand</h3>
+        {hand.length === 0 ? (
+          <p className="muted">No cards (spectator or empty hand).</p>
+        ) : (
+          <ul className="hand__cards">
+            {hand.map((card, index) => (
+              <li key={`${card.rank}-${card.suit}-${index}`} className="playing-card">
+                <span className="playing-card__rank">{formatRank(card.rank)}</span>
+                <span className="playing-card__suit">{formatSuit(card.suit)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function formatRank(rank) {
+  const map = {
+    ACE: 'A',
+    TWO: '2',
+    THREE: '3',
+    FOUR: '4',
+    FIVE: '5',
+    SIX: '6',
+    SEVEN: '7',
+    EIGHT: '8',
+    NINE: '9',
+    TEN: '10',
+    JACK: 'J',
+    QUEEN: 'Q',
+    KING: 'K',
+  }
+  return map[rank] || rank
+}
+
+function formatSuit(suit) {
+  const map = {
+    SPADES: '♠',
+    HEARTS: '♥',
+    DIAMONDS: '♦',
+    CLUBS: '♣',
+  }
+  return map[suit] || suit
 }
 
 function formatChatTime(value) {

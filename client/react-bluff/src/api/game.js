@@ -1,0 +1,13 @@
+import { api } from './http'
+
+export function startGame(roomCode, cardsPerPlayer) {
+  return api(`/api/rooms/${encodeURIComponent(roomCode)}/game/start`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ cardsPerPlayer }),
+  })
+}
+
+export function getGame(roomCode) {
+  return api(`/api/rooms/${encodeURIComponent(roomCode)}/game`)
+}
