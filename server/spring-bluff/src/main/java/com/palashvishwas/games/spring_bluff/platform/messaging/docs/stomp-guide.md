@@ -2,6 +2,7 @@
 
 Teaching map for how realtime works in **spring-bluff** (room + chat).  
 Companion detail for room wiring: [room/docs/websocket.md](../../../room/docs/websocket.md).  
+Drops, heartbeats, grace, reconnect: [fault-tolerant-websockets.md](./fault-tolerant-websockets.md).  
 Chat adapters: [chat/docs/adapters.md](../../../chat/docs/adapters.md).
 
 ---

@@ -367,7 +367,7 @@ function RoomSession({
   onRemoveMember,
   onDelete,
 }) {
-  const { status: socketStatus, sendChatMessage } = useRoomRealtime()
+  const { status: socketStatus, fatal: socketFatal, sendChatMessage } = useRoomRealtime()
   const isAdmin = Boolean(room.admin)
   const members = Array.isArray(room.members) ? room.members : []
   const myKey = me ? actorKey(me.type, me.id) : null
@@ -420,6 +420,11 @@ function RoomSession({
             <Link to="/">Lobby</Link>
           </div>
 
+          {socketFatal ? (
+            <p className="error">
+              {socketFatal}. Go to Lobby and join again if you were timed out.
+            </p>
+          ) : null}
           {error ? <p className="error">{error}</p> : null}
 
           <div className="stack">

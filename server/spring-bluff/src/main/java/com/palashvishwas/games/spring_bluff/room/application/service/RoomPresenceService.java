@@ -106,7 +106,7 @@ public class RoomPresenceService implements RoomPresencePort {
 			RoomRealtimeEvent event = RoomRealtimeEvent.memberDisconnected(
 					room.getCode(), revision, member, detail);
 
-			// websoc8.1 — 30s then remove membership if still gone (re-check under room lock in remove)
+			// websoc8.1 — grace then remove if still gone (re-check online under room lock in remove)
 			ScheduledFuture<?> task = scheduler.schedule(
 					() -> runGraceExpiry(roomId, actor),
 					GRACE_SECONDS,

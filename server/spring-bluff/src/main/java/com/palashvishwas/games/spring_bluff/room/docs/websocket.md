@@ -5,6 +5,9 @@ How `adapter.in.ws` connects to presence and STOMP. HTTP still owns create/join/
 **Terminology + diagrams (channels, interceptor, `/app` vs `/topic`, publishers):**  
 [platform messaging STOMP guide](../../platform/messaging/docs/stomp-guide.md)
 
+**Heartbeats, Chrome throttle, grace, client reconnect:**  
+[fault-tolerant WebSockets](../../platform/messaging/docs/fault-tolerant-websockets.md)
+
 Related: [call-graph.md](./call-graph.md), repo [horizontal scaling notes](../../../../../../../../../../../docs/room-horizontal-scaling.md).
 
 ---
@@ -201,7 +204,7 @@ Set on CONNECT / successful room SUBSCRIBE; read by subscribe/disconnect listene
 
 ## Heartbeats
 
-Negotiated ~10s both ways (`platform.messaging.WebSocketConfig` + client `roomSocket.js`). Missed beats close the socket → `SessionDisconnectEvent` → detach path. Without them, silent network death can leave presence stale (see repo horizontal-scaling / heartbeat discussion).
+Negotiated ~10s both ways (`platform.messaging.WebSocketConfig` + client `roomSocket.js`). Spring closes after ~**30s silence** (interval × 3 in the SimpleBroker JAR). That drives `SessionDisconnectEvent` → detach → **30s** room grace. Full story (Chrome throttle, client `deactivate`→`activate`, what we did not lengthen): [fault-tolerant WebSockets](../../platform/messaging/docs/fault-tolerant-websockets.md).
 
 ---
 

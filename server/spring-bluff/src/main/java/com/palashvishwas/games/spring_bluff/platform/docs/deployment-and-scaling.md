@@ -4,6 +4,9 @@ Decision record for how Bluff stores state on **one instance** versus **several*
 already safe today, and what is still missing before multi-instance works. Covers
 `identity`, `auth`, `room` and `game`.
 
+Related (drops, heartbeats, grace, client reconnect):
+[fault-tolerant WebSockets](../messaging/docs/fault-tolerant-websockets.md).
+
 ---
 
 ## Decision (final)

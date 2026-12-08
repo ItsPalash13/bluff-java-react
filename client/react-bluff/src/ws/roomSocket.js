@@ -3,110 +3,155 @@ import { wsUrl } from '../config'
 
 /**
  * Subscribe to room realtime events with reconnect + exponential backoff.
+ *
+ * Important: after an unexpected WebSocket drop, @stomp/stompjs keeps `client.active === true`
+ * when `reconnectDelay` is 0. Calling `activate()` again is a no-op ("Already active"),
+ * so the UI stuck on "reconnecting" forever. We must `deactivate` then `activate`.
+ *
  * @returns {{ close: () => void }}
  */
 export function subscribeToRoom(roomCode, { onEvent, onStatus, onSubscribed }) {
-  const code = (roomCode || '').toUpperCase()
-  let closed = false
-  let subscription = null
+	const code = (roomCode || '').toUpperCase()
+	let closed = false
+	let subscription = null
+	let attempt = 0
+	let timer = null
+	let reconnecting = false
 
-  const client = new Client({
-    brokerURL: wsUrl,
-    reconnectDelay: 0,
-    heartbeatIncoming: 10000,
-    heartbeatOutgoing: 10000,
-    onConnect: () => {
-      if (closed) {
-        return
-      }
-      onStatus?.('connected')
-      subscription = client.subscribe(`/topic/rooms/${code}`, (message) => {
-        if (closed) {
-          return
-        }
-        try {
-          const body = JSON.parse(message.body)
-          onEvent?.(body)
-        } catch {
-          // ignore malformed payloads
-        }
-      })
-      onSubscribed?.()
-    },
-    onDisconnect: () => {
-      onStatus?.('disconnected')
-    },
-    onStompError: () => {
-      onStatus?.('error')
-    },
-    onWebSocketClose: () => {
-      onStatus?.('disconnected')
-      if (!closed) {
-        scheduleReconnect()
-      }
-    },
-  })
+	const client = new Client({
+		brokerURL: wsUrl,
+		// Custom reconnect below — built-in must stay off or it races with our deactivate/activate.
+		reconnectDelay: 0,
+		heartbeatIncoming: 10000,
+		heartbeatOutgoing: 10000,
+		debug: (msg) => {
+			if (import.meta.env.DEV) {
+				console.debug('[stomp]', msg)
+			}
+		},
+		onConnect: () => {
+			if (closed) {
+				return
+			}
+			attempt = 0
+			reconnecting = false
+			onStatus?.('connected')
+			try {
+				subscription?.unsubscribe()
+			} catch {
+				// ignore
+			}
+			subscription = client.subscribe(`/topic/rooms/${code}`, (message) => {
+				if (closed) {
+					return
+				}
+				try {
+					const body = JSON.parse(message.body)
+					onEvent?.(body)
+				} catch {
+					// ignore malformed payloads
+				}
+			})
+			onSubscribed?.()
+		},
+		onDisconnect: () => {
+			if (!closed) {
+				onStatus?.('disconnected')
+			}
+		},
+		onStompError: (frame) => {
+			console.warn('[stomp] error', frame?.headers?.message || frame?.body || frame)
+			onStatus?.('error')
+		},
+		onWebSocketClose: (evt) => {
+			console.debug('[stomp] websocket closed', evt?.code, evt?.reason)
+			if (closed) {
+				return
+			}
+			onStatus?.('disconnected')
+			scheduleReconnect()
+		},
+		onWebSocketError: (evt) => {
+			console.warn('[stomp] websocket error', evt)
+		},
+	})
 
-  let attempt = 0
-  let timer = null
+	function clearTimer() {
+		if (timer) {
+			clearTimeout(timer)
+			timer = null
+		}
+	}
 
-  function scheduleReconnect() {
-    if (closed || timer) {
-      return
-    }
-    const delay = Math.min(1000 * 2 ** attempt, 15000)
-    const jitter = Math.floor(Math.random() * 400)
-    attempt += 1
-    onStatus?.('reconnecting')
-    timer = setTimeout(() => {
-      timer = null
-      if (!closed) {
-        client.activate()
-      }
-    }, delay + jitter)
-  }
+	function scheduleReconnect() {
+		if (closed || timer || reconnecting) {
+			return
+		}
+		const delay = Math.min(1000 * 2 ** attempt, 15000)
+		const jitter = Math.floor(Math.random() * 400)
+		attempt += 1
+		onStatus?.('reconnecting')
+		timer = setTimeout(() => {
+			timer = null
+			void reconnect()
+		}, delay + jitter)
+	}
 
-  client.activate()
+	/**
+	 * deactivate → activate is required. activate() alone does nothing while active=true.
+	 */
+	async function reconnect() {
+		if (closed || reconnecting) {
+			return
+		}
+		reconnecting = true
+		onStatus?.('reconnecting')
+		try {
+			await client.deactivate({ force: true })
+			if (!closed) {
+				client.activate()
+			}
+		} catch (err) {
+			console.warn('[stomp] reconnect failed', err)
+			scheduleReconnect()
+		} finally {
+			reconnecting = false
+		}
+	}
 
-  return {
-    /**
-     * Preferred chat path: STOMP SEND /app/rooms/{code}/chat.
-     * HTTP POST /api/rooms/{code}/chat remains for the alternate adapter.
-     */
-    sendChat(text) {
-      if (closed || !client.connected) {
-        throw new Error('Not connected')
-      }
-      client.publish({
-        destination: `/app/rooms/${code}/chat`,
-        body: JSON.stringify({ text }),
-        headers: { 'content-type': 'application/json' },
-      })
-    },
-    close() {
-      closed = true
-      if (timer) {
-        clearTimeout(timer)
-        timer = null
-      }
-      try {
-        subscription?.unsubscribe()
-      } catch {
-        // ignore
-      }
-      subscription = null
-      // Force-drop the socket so React Strict Mode remounts don't leave extras open.
-      void client.deactivate({ force: true })
-    },
-  }
+	client.activate()
+
+	return {
+		sendChat(text) {
+			if (closed || !client.connected) {
+				throw new Error('Not connected')
+			}
+			client.publish({
+				destination: `/app/rooms/${code}/chat`,
+				body: JSON.stringify({ text }),
+				headers: { 'content-type': 'application/json' },
+			})
+		},
+		close() {
+			closed = true
+			clearTimer()
+			try {
+				subscription?.unsubscribe()
+			} catch {
+				// ignore
+			}
+			subscription = null
+			void client.deactivate({ force: true })
+		},
+	}
 }
 
 export function memberLabel(member) {
-  if (!member) {
-    return 'Someone'
-  }
-  if (member.displayName && member.displayName.trim()) {
-    return member.displayName.trim()
-  }
-  return `${member.actorType}:${member.actorId?.slice?.(0, 8) || member.actorId}`
+	if (!member) {
+		return 'Someone'
+	}
+	if (member.displayName && member.displayName.trim()) {
+		return member.displayName.trim()
+	}
+	return `${member.actorType}:${member.actorId?.slice?.(0, 8) || member.actorId}`
 }
