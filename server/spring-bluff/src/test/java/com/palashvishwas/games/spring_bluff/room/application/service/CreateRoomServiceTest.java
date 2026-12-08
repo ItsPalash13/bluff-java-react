@@ -65,7 +65,7 @@ class CreateRoomServiceTest {
 		when(roomRepository.save(any(Room.class))).thenReturn(saved);
 		RoomMember admin = RoomMember.restore(1L, 10L, actor, RoomMemberRole.ROOM_ADMIN, "Host",
 				java.time.Instant.parse("2026-01-01T00:00:00Z"));
-		when(roomMemberRepository.save(any(RoomMember.class))).thenReturn(admin);
+		when(roomMemberRepository.insert(any(RoomMember.class))).thenReturn(admin);
 		when(roomState.bumpRevision(10L)).thenReturn(1L);
 		RoomDetailView detail = new RoomDetailView(
 				10L,
@@ -86,7 +86,7 @@ class CreateRoomServiceTest {
 		verify(roomPermissionService).requireGlobal(actor, PermissionCodes.CREATE_ROOM);
 
 		ArgumentCaptor<RoomMember> memberCaptor = ArgumentCaptor.forClass(RoomMember.class);
-		verify(roomMemberRepository).save(memberCaptor.capture());
+		verify(roomMemberRepository).insert(memberCaptor.capture());
 		assertThat(memberCaptor.getValue().getRole()).isEqualTo(RoomMemberRole.ROOM_ADMIN);
 		assertThat(memberCaptor.getValue().getActor()).isEqualTo(actor);
 		assertThat(memberCaptor.getValue().getRoomId()).isEqualTo(10L);

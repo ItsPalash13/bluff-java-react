@@ -2,7 +2,10 @@ package com.palashvishwas.games.spring_bluff.game.application.service;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.Random;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.UnaryOperator;
 
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -35,8 +38,8 @@ import com.palashvishwas.games.spring_bluff.room.domain.model.RoomStatus;
 /**
  * Writes to a game: start, and following room membership/presence.
  * <p>
- * Mutations are {@code synchronized} because grace-period removals arrive on a scheduler thread
- * while HTTP requests run on others. Events carry public state only (no hands).
+ * Per-room-code locks (not a global monitor). Events carry public state only (no hands).
+ * Room lock is never held while taking a game lock (listeners publish after room unlock).
  */
 @Service
 public class GameLifecycleService implements StartGameUseCase, GameMembershipUseCase {
@@ -48,6 +51,7 @@ public class GameLifecycleService implements StartGameUseCase, GameMembershipUse
 	private final GameEventPublisher eventPublisher;
 	private final DeckDomainService deckService;
 	private final Random random;
+	private final ConcurrentHashMap<String, ReentrantLock> locks = new ConcurrentHashMap<>();
 
 	public GameLifecycleService(
 			RoomPermissionPort roomPermissions,
@@ -72,78 +76,108 @@ public class GameLifecycleService implements StartGameUseCase, GameMembershipUse
 		RoomDetailView room = getRoomUseCase.getForMember(command.roomId(), command.actor());
 
 		Game game = createGame(room, command);
-
-		// Same room, same admin: keep latecomers out while the game runs.
-		lockRoomUseCase.lock(new RoomActorCommand(command.roomId(), command.actor()));
+		try {
+			// Same room, same admin: keep latecomers out while the game runs.
+			lockRoomUseCase.lock(new RoomActorCommand(command.roomId(), command.actor()));
+		} catch (RuntimeException ex) {
+			withGameLock(room.code(), () -> {
+				gameRepository.deleteByRoomCode(room.code());
+				return null;
+			});
+			throw ex;
+		}
 
 		GameSnapshot snapshot = GameSnapshot.from(game);
 		eventPublisher.publish(GameRealtimeEvent.of(GameRealtimeEvent.GAME_STARTED, snapshot, command.actor(), null));
 		return GameView.of(game, command.actor());
 	}
 
-	private synchronized Game createGame(RoomDetailView room, StartGameCommand command) {
-		if (room.status() != RoomStatus.OPEN) {
-			throw new ConflictException("Room is not open");
-		}
-		boolean running = gameRepository.findByRoomCode(room.code()).map(Game::isInProgress).orElse(false);
-		if (running) {
-			throw new ConflictException("A game is already in progress");
-		}
+	private Game createGame(RoomDetailView room, StartGameCommand command) {
+		return withGameLock(room.code(), () -> {
+			if (room.status() != RoomStatus.OPEN) {
+				throw new ConflictException("Room is not open");
+			}
 
-		List<MemberView> seated = room.members().stream()
-				.filter(member -> member.role() != RoomMemberRole.SPECTATOR)
-				.toList();
-		if (seated.stream().anyMatch(member -> !member.online())) {
-			throw new ConflictException("All players must be connected to start");
-		}
-		List<GameParticipant> participants = seated.stream()
-				.map(member -> new GameParticipant(member.actor(), member.displayName()))
-				.toList();
+			List<MemberView> seated = room.members().stream()
+					.filter(member -> member.role() != RoomMemberRole.SPECTATOR)
+					.toList();
+			if (seated.stream().anyMatch(member -> !member.online())) {
+				throw new ConflictException("All players must be connected to start");
+			}
+			List<GameParticipant> participants = seated.stream()
+					.map(member -> new GameParticipant(member.actor(), member.displayName()))
+					.toList();
 
-		Game game = Game.start(
-				room.id(),
-				room.code(),
-				GameSettings.of(command.cardsPerPlayer()),
-				participants,
-				deckService,
-				random,
-				Instant.now());
-		return gameRepository.save(game);
+			Game game = Game.start(
+					room.id(),
+					room.code(),
+					GameSettings.of(command.cardsPerPlayer()),
+					participants,
+					deckService,
+					random,
+					Instant.now());
+			return gameRepository.saveIfNoActive(game)
+					.orElseThrow(() -> new ConflictException("A game is already in progress"));
+		});
 	}
 
 	@Override
-	public synchronized void playerDisconnected(String roomCode, Actor actor) {
+	public void playerDisconnected(String roomCode, Actor actor) {
 		change(roomCode, game -> game.markDisconnected(actor), GameRealtimeEvent.GAME_PLAYER_DISCONNECTED, actor, null);
 	}
 
 	@Override
-	public synchronized void playerReconnected(String roomCode, Actor actor) {
+	public void playerReconnected(String roomCode, Actor actor) {
 		change(roomCode, game -> game.markConnected(actor), GameRealtimeEvent.GAME_PLAYER_RECONNECTED, actor, null);
 	}
 
 	@Override
-	public synchronized void playerLeft(String roomCode, Actor actor, String reason) {
+	public void playerLeft(String roomCode, Actor actor, String reason) {
 		change(roomCode, game -> game.removePlayer(actor, random), GameRealtimeEvent.GAME_PLAYER_REMOVED, actor, reason);
 	}
 
 	@Override
-	public synchronized void roomClosed(String roomCode) {
-		gameRepository.deleteByRoomCode(roomCode);
+	public void roomClosed(String roomCode) {
+		withGameLock(roomCode, () -> {
+			gameRepository.deleteByRoomCode(roomCode);
+			return null;
+		});
 	}
 
 	private void change(String roomCode, UnaryOperator<Game> mutation, String eventType, Actor subject, String reason) {
-		Game before = gameRepository.findByRoomCode(roomCode).orElse(null);
-		if (before == null || !before.isInProgress()) {
-			return;
+		List<GameRealtimeEvent> events = withGameLock(roomCode, () -> {
+			Game before = gameRepository.findByRoomCode(roomCode).orElse(null);
+			if (before == null || !before.isInProgress()) {
+				return List.of();
+			}
+			Game after = mutation.apply(before);
+			if (after == before) {
+				return List.of();
+			}
+			gameRepository.save(after);
+			List<GameRealtimeEvent> published = new java.util.ArrayList<>();
+			published.add(GameRealtimeEvent.of(eventType, GameSnapshot.from(after), subject, reason));
+			if (!after.isInProgress()) {
+				published.add(GameRealtimeEvent.of(GameRealtimeEvent.GAME_ABORTED, GameSnapshot.from(after), null, reason));
+			}
+			return published;
+		});
+		for (GameRealtimeEvent event : events) {
+			eventPublisher.publish(event);
 		}
-		Game after = mutation.apply(before);
-		if (after == before) {
-			return;
+	}
+
+	private <T> T withGameLock(String roomCode, java.util.function.Supplier<T> action) {
+		ReentrantLock lock = locks.computeIfAbsent(normalize(roomCode), ignored -> new ReentrantLock());
+		lock.lock();
+		try {
+			return action.get();
+		} finally {
+			lock.unlock();
 		}
-		gameRepository.save(after);
-		eventPublisher.publish(GameRealtimeEvent.of(eventType, GameSnapshot.from(after), subject, reason));
-		if (!after.isInProgress()) {
-			eventPublisher.publish(GameRealtimeEvent.of(GameRealtimeEvent.GAME_ABORTED, GameSnapshot.from(after), null, reason));
-		}
+	}
+
+	private static String normalize(String roomCode) {
+		return roomCode.trim().toUpperCase(Locale.ROOT);
 	}
 }

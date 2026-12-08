@@ -4,9 +4,11 @@ import java.util.List;
 import java.util.Optional;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Repository;
 
 import com.palashvishwas.games.spring_bluff.identity.actor.domain.Actor;
+import com.palashvishwas.games.spring_bluff.platform.exception.ConflictException;
 import com.palashvishwas.games.spring_bluff.room.adapter.out.support.LocalPresenceIndex;
 import com.palashvishwas.games.spring_bluff.room.application.port.out.RoomMemberRepository;
 import com.palashvishwas.games.spring_bluff.room.domain.model.RoomMember;
@@ -26,6 +28,18 @@ public class RoomMemberPersistenceAdapter implements RoomMemberRepository {
 	@Override
 	public RoomMember save(RoomMember member) {
 		return RoomMapper.toDomain(repository.save(RoomMapper.toEntity(member)));
+	}
+
+	@Override
+	public RoomMember insert(RoomMember member) {
+		if (existsByRoomIdAndActor(member.getRoomId(), member.getActor())) {
+			throw new ConflictException("Already in this room");
+		}
+		try {
+			return save(member);
+		} catch (DataIntegrityViolationException ex) {
+			throw new ConflictException("Already in this room");
+		}
 	}
 
 	@Override

@@ -15,6 +15,7 @@ import com.palashvishwas.games.spring_bluff.room.application.result.MemberView;
 import com.palashvishwas.games.spring_bluff.room.application.result.RoomDetailView;
 import com.palashvishwas.games.spring_bluff.room.application.result.RoomRealtimeEvent;
 import com.palashvishwas.games.spring_bluff.room.application.result.RoomView;
+import com.palashvishwas.games.spring_bluff.room.application.support.RoomLockRegistry;
 import com.palashvishwas.games.spring_bluff.room.domain.model.Room;
 import com.palashvishwas.games.spring_bluff.room.domain.model.RoomMember;
 import com.palashvishwas.games.spring_bluff.room.domain.model.RoomMemberRole;
@@ -27,18 +28,21 @@ public class JoinRoomService implements JoinRoomUseCase {
 	private final RoomMemberRepository roomMemberRepository;
 	private final RoomStatePort roomState;
 	private final RoomEventPublisher eventPublisher;
+	private final RoomLockRegistry roomLocks;
 
 	public JoinRoomService(
 			RoomPermissionService roomPermissionService,
 			RoomRepository roomRepository,
 			RoomMemberRepository roomMemberRepository,
 			RoomStatePort roomState,
-			RoomEventPublisher eventPublisher) {
+			RoomEventPublisher eventPublisher,
+			RoomLockRegistry roomLocks) {
 		this.roomPermissionService = roomPermissionService;
 		this.roomRepository = roomRepository;
 		this.roomMemberRepository = roomMemberRepository;
 		this.roomState = roomState;
 		this.eventPublisher = eventPublisher;
+		this.roomLocks = roomLocks;
 	}
 
 	@Override
@@ -53,30 +57,36 @@ public class JoinRoomService implements JoinRoomUseCase {
 
 	private RoomView join(RoomActorCommand command, String permission, RoomMemberRole role) {
 		roomPermissionService.requireGlobal(command.actor(), permission);
-		Room room = roomRepository.findById(command.roomId())
-				.orElseThrow(() -> new NotFoundException("Room not found"));
-		room.ensureJoinable();
-		if (roomMemberRepository.existsByRoomIdAndActor(room.getId(), command.actor())) {
-			throw new ConflictException("Already in this room");
-		}
-		if (role == RoomMemberRole.PLAYER && seatedPlayers(room.getId()) >= Room.MAX_PLAYERS) {
-			throw new ConflictException("Room is full");
-		}
-		RoomMember member = roomMemberRepository.save(RoomMember.join(
-				room.getId(),
-				command.actor(),
-				role,
-				command.displayName()));
-		long revision = roomState.bumpRevision(room.getId());
-		RoomDetailView detail = roomState.detailView(room.getId());
-		MemberView memberView = roomState.toMemberView(member, false);
-		eventPublisher.publish(RoomRealtimeEvent.memberJoined(room.getCode(), revision, memberView, detail));
-		return RoomView.from(detail);
+
+		JoinOutcome outcome = roomLocks.execute(command.roomId(), () -> {
+			Room room = roomRepository.findById(command.roomId())
+					.orElseThrow(() -> new NotFoundException("Room not found"));
+			room.ensureJoinable();
+			if (role == RoomMemberRole.PLAYER && seatedPlayers(room.getId()) >= Room.MAX_PLAYERS) {
+				throw new ConflictException("Room is full");
+			}
+			RoomMember member = roomMemberRepository.insert(RoomMember.join(
+					room.getId(),
+					command.actor(),
+					role,
+					command.displayName()));
+			long revision = roomState.bumpRevision(room.getId());
+			RoomDetailView detail = roomState.detailView(room.getId());
+			MemberView memberView = roomState.toMemberView(member, false);
+			return new JoinOutcome(room.getCode(), revision, memberView, detail);
+		});
+
+		eventPublisher.publish(RoomRealtimeEvent.memberJoined(
+				outcome.roomCode(), outcome.revision(), outcome.member(), outcome.detail()));
+		return RoomView.from(outcome.detail());
 	}
 
 	private long seatedPlayers(Long roomId) {
 		return roomMemberRepository.findByRoomId(roomId).stream()
 				.filter(member -> member.getRole() != RoomMemberRole.SPECTATOR)
 				.count();
+	}
+
+	private record JoinOutcome(String roomCode, long revision, MemberView member, RoomDetailView detail) {
 	}
 }

@@ -1,6 +1,7 @@
 package com.palashvishwas.games.spring_bluff.room.application.service;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.palashvishwas.games.spring_bluff.auth.authorization.domain.PermissionCodes;
 import com.palashvishwas.games.spring_bluff.room.application.command.CreateRoomCommand;
@@ -36,12 +37,13 @@ public class CreateRoomService implements CreateRoomUseCase {
 	}
 
 	@Override
+	@Transactional
 	public RoomView create(CreateRoomCommand command) {
 		roomPermissionService.requireGlobal(command.actor(), PermissionCodes.CREATE_ROOM);
 
 		String code = nextUniqueCode();
 		Room saved = roomRepository.save(Room.create(code, command.actor()));
-		roomMemberRepository.save(RoomMember.join(
+		roomMemberRepository.insert(RoomMember.join(
 				saved.getId(),
 				command.actor(),
 				RoomMemberRole.ROOM_ADMIN,

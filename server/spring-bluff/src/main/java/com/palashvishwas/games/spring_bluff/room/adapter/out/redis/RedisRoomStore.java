@@ -17,6 +17,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 import com.palashvishwas.games.spring_bluff.identity.actor.domain.Actor;
 import com.palashvishwas.games.spring_bluff.identity.actor.domain.ActorType;
+import com.palashvishwas.games.spring_bluff.platform.exception.ConflictException;
 import com.palashvishwas.games.spring_bluff.room.adapter.out.support.LocalPresenceIndex;
 import com.palashvishwas.games.spring_bluff.room.application.port.out.PresenceAttachResult;
 import com.palashvishwas.games.spring_bluff.room.application.port.out.RoomStatePort;
@@ -136,6 +137,30 @@ public class RedisRoomStore implements RoomStatePort {
 		}
 		writeHashJson(MEMBERS_PREFIX + stored.getRoomId(), actorKey(stored.getActor()), MemberDocument.from(stored));
 		return stored;
+	}
+
+	/** Hash put-if-absent so a racing double-join cannot overwrite. */
+	public RoomMember insertMember(RoomMember member) {
+		Long id = redis.opsForValue().increment(MEMBER_ID_SEQ);
+		RoomMember stored = RoomMember.restore(
+				id,
+				member.getRoomId(),
+				member.getActor(),
+				member.getRole(),
+				member.getDisplayName(),
+				member.getJoinedAt());
+		try {
+			Boolean created = redis.opsForHash().putIfAbsent(
+					MEMBERS_PREFIX + stored.getRoomId(),
+					actorKey(stored.getActor()),
+					jsonMapper.writeValueAsString(MemberDocument.from(stored)));
+			if (!Boolean.TRUE.equals(created)) {
+				throw new ConflictException("Already in this room");
+			}
+			return stored;
+		} catch (JacksonException ex) {
+			throw new IllegalStateException("Failed to serialize redis payload", ex);
+		}
 	}
 
 	public Optional<RoomMember> findMember(Long roomId, Actor actor) {

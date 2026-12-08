@@ -169,6 +169,18 @@ class GameLifecycleServiceTest {
 	}
 
 	@Test
+	void startRollsBackGameWhenRoomLockFails() {
+		roomIs(threeOnline());
+		doThrow(new ConflictException("Room already locked"))
+				.when(lockRoom).lock(new RoomActorCommand(ROOM_ID, admin));
+
+		assertThatThrownBy(() -> service.start(new StartGameCommand(ROOM_ID, admin, 5)))
+				.isInstanceOf(ConflictException.class);
+		assertThat(repository.findByRoomCode(CODE)).isEmpty();
+		verify(publisher, never()).publish(any());
+	}
+
+	@Test
 	void startAllowedAgainAfterAbort() {
 		roomIs(threeOnline());
 		service.start(new StartGameCommand(ROOM_ID, admin, 5));

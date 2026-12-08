@@ -26,6 +26,11 @@ public class InMemoryRoomMemberRepository implements RoomMemberRepository {
 	}
 
 	@Override
+	public RoomMember insert(RoomMember member) {
+		return store.insertMember(member);
+	}
+
+	@Override
 	public Optional<RoomMember> findByRoomIdAndActor(Long roomId, Actor actor) {
 		return store.findMember(roomId, actor);
 	}

@@ -4,6 +4,7 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.springframework.stereotype.Component;
 
@@ -19,9 +20,23 @@ public class InMemoryGameRepository implements GameRepository {
 
 	@Override
 	public Game save(Game game) {
-		Game stored = game.getId() == null ? game.withId(idSeq.getAndIncrement()) : game;
+		Game stored = withId(game);
 		byRoomCode.put(key(stored.getRoomCode()), stored);
 		return stored;
+	}
+
+	@Override
+	public Optional<Game> saveIfNoActive(Game game) {
+		AtomicReference<Game> saved = new AtomicReference<>();
+		byRoomCode.compute(key(game.getRoomCode()), (ignored, existing) -> {
+			if (existing != null && existing.isInProgress()) {
+				return existing;
+			}
+			Game stored = withId(game);
+			saved.set(stored);
+			return stored;
+		});
+		return Optional.ofNullable(saved.get());
 	}
 
 	@Override
@@ -32,6 +47,10 @@ public class InMemoryGameRepository implements GameRepository {
 	@Override
 	public void deleteByRoomCode(String roomCode) {
 		byRoomCode.remove(key(roomCode));
+	}
+
+	private Game withId(Game game) {
+		return game.getId() == null ? game.withId(idSeq.getAndIncrement()) : game;
 	}
 
 	private static String key(String roomCode) {

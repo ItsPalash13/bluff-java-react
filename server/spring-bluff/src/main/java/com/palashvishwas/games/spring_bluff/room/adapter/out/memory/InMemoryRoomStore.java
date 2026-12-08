@@ -14,6 +14,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import com.palashvishwas.games.spring_bluff.identity.actor.domain.Actor;
+import com.palashvishwas.games.spring_bluff.platform.exception.ConflictException;
 import com.palashvishwas.games.spring_bluff.room.application.port.out.PresenceAttachResult;
 import com.palashvishwas.games.spring_bluff.room.application.port.out.RoomStatePort;
 import com.palashvishwas.games.spring_bluff.room.application.result.MemberView;
@@ -111,6 +112,32 @@ public class InMemoryRoomStore implements RoomStatePort {
 				: member;
 		memberEntry.member = stored;
 		return stored;
+	}
+
+	/** Put-if-absent: fails when the actor already has a membership. */
+	public RoomMember insertMember(RoomMember member) {
+		RoomEntry entry = requireEntry(member.getRoomId());
+		String key = actorKey(member.getActor());
+		MemberEntry candidate = new MemberEntry();
+		MemberEntry existing = entry.members.putIfAbsent(key, candidate);
+		if (existing != null && existing.member != null) {
+			throw new ConflictException("Already in this room");
+		}
+		MemberEntry slot = existing != null ? existing : candidate;
+		synchronized (slot) {
+			if (slot.member != null) {
+				throw new ConflictException("Already in this room");
+			}
+			RoomMember stored = RoomMember.restore(
+					member.getId() == null ? nextMemberId() : member.getId(),
+					member.getRoomId(),
+					member.getActor(),
+					member.getRole(),
+					member.getDisplayName(),
+					member.getJoinedAt());
+			slot.member = stored;
+			return stored;
+		}
 	}
 
 	public Optional<RoomMember> findMember(Long roomId, Actor actor) {
