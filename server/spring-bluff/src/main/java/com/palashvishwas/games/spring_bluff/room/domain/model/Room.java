@@ -3,9 +3,14 @@ package com.palashvishwas.games.spring_bluff.room.domain.model;
 import java.time.Instant;
 
 import com.palashvishwas.games.spring_bluff.identity.actor.domain.Actor;
-import com.palashvishwas.games.spring_bluff.platform.exception.ConflictException;
 import com.palashvishwas.games.spring_bluff.platform.exception.ValidationException;
+import com.palashvishwas.games.spring_bluff.room.domain.model.states.RoomState;
+import com.palashvishwas.games.spring_bluff.room.domain.model.states.RoomStates;
 
+/**
+ * Room aggregate. Lifecycle and join rules live in {@link RoomState}
+ * (open unlocked / open locked / closed / deleted).
+ */
 public class Room {
 
 	/** Seats for players (room admin counts as a player; spectators do not). */
@@ -15,8 +20,7 @@ public class Room {
 	private final String code;
 	private final String name;
 	private final Actor admin;
-	private final boolean locked;
-	private final RoomStatus status;
+	private final RoomState state;
 	private final Instant createdAt;
 	private final Instant updatedAt;
 
@@ -25,16 +29,14 @@ public class Room {
 			String code,
 			String name,
 			Actor admin,
-			boolean locked,
-			RoomStatus status,
+			RoomState state,
 			Instant createdAt,
 			Instant updatedAt) {
 		this.id = id;
 		this.code = code;
 		this.name = name;
 		this.admin = admin;
-		this.locked = locked;
-		this.status = status;
+		this.state = state;
 		this.createdAt = createdAt;
 		this.updatedAt = updatedAt;
 	}
@@ -46,7 +48,7 @@ public class Room {
 		}
 		String normalizedCode = code.trim().toUpperCase();
 		Instant now = Instant.now();
-		return new Room(null, normalizedCode, normalizedCode, admin, false, RoomStatus.OPEN, now, now);
+		return new Room(null, normalizedCode, normalizedCode, admin, RoomStates.openUnlocked(), now, now);
 	}
 
 	public static Room restore(
@@ -58,30 +60,27 @@ public class Room {
 			RoomStatus status,
 			Instant createdAt,
 			Instant updatedAt) {
-		return new Room(id, code, name, admin, locked, status, createdAt, updatedAt);
+		return new Room(id, code, name, admin, RoomStates.of(status, locked), createdAt, updatedAt);
 	}
 
 	public Room lock() {
-		ensureOpen();
-		if (locked) {
-			return this;
-		}
-		return new Room(id, code, name, admin, true, status, createdAt, Instant.now());
+		return state.lock(this);
 	}
 
 	public Room unlock() {
-		ensureOpen();
-		if (!locked) {
-			return this;
-		}
-		return new Room(id, code, name, admin, false, status, createdAt, Instant.now());
+		return state.unlock(this);
+	}
+
+	public Room close() {
+		return state.close(this);
 	}
 
 	public Room markDeleted() {
-		if (status == RoomStatus.DELETED) {
-			return this;
-		}
-		return new Room(id, code, name, admin, locked, RoomStatus.DELETED, createdAt, Instant.now());
+		return state.delete(this);
+	}
+
+	public void ensureJoinable() {
+		state.ensureJoinable(this);
 	}
 
 	public Room withAdmin(Actor newAdmin) {
@@ -91,20 +90,18 @@ public class Room {
 		if (newAdmin.equals(admin)) {
 			return this;
 		}
-		return new Room(id, code, name, newAdmin, locked, status, createdAt, Instant.now());
+		return new Room(id, code, name, newAdmin, state, createdAt, Instant.now());
 	}
 
-	public void ensureJoinable() {
-		ensureOpen();
-		if (locked) {
-			throw new ConflictException("Room is locked");
+	/** Used by state transitions; bumps {@code updatedAt}. */
+	public Room withState(RoomState newState) {
+		if (newState == null) {
+			throw new ValidationException("Room state is required");
 		}
-	}
-
-	private void ensureOpen() {
-		if (status != RoomStatus.OPEN) {
-			throw new ConflictException("Room is not open");
+		if (newState == state) {
+			return this;
 		}
+		return new Room(id, code, name, admin, newState, createdAt, Instant.now());
 	}
 
 	private static void requireText(String value, String message) {
@@ -130,11 +127,11 @@ public class Room {
 	}
 
 	public boolean isLocked() {
-		return locked;
+		return state.locked();
 	}
 
 	public RoomStatus getStatus() {
-		return status;
+		return state.status();
 	}
 
 	public Instant getCreatedAt() {

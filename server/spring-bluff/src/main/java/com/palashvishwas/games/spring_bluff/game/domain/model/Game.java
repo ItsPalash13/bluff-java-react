@@ -9,6 +9,8 @@ import java.util.Random;
 import com.palashvishwas.games.spring_bluff.cards.domain.model.Card;
 import com.palashvishwas.games.spring_bluff.cards.domain.model.Deck;
 import com.palashvishwas.games.spring_bluff.cards.domain.service.DeckDomainService;
+import com.palashvishwas.games.spring_bluff.game.domain.model.states.game.GameState;
+import com.palashvishwas.games.spring_bluff.game.domain.model.states.game.GameStates;
 import com.palashvishwas.games.spring_bluff.identity.actor.domain.Actor;
 import com.palashvishwas.games.spring_bluff.platform.exception.ValidationException;
 
@@ -16,15 +18,15 @@ import com.palashvishwas.games.spring_bluff.platform.exception.ValidationExcepti
  * One game in a room. Immutable: every change returns a new {@link Game}
  * (or {@code this} when nothing changed).
  * <p>
- * Scope today: start (shuffle, deal, random lead) and player presence/removal.
- * Cards that leave play (undealt, or held by a removed player) collect in {@link #getOutOfPlay()}.
+ * Lifecycle behavior lives in {@link GameState}. Scope today: start (shuffle, deal, random lead)
+ * and player presence/removal. Cards that leave play collect in {@link #getOutOfPlay()}.
  */
 public final class Game {
 
 	private final Long id;
 	private final Long roomId;
 	private final String roomCode;
-	private final GameStatus status;
+	private final GameState state;
 	private final GameSettings settings;
 	private final List<Player> players;
 	private final List<Card> outOfPlay;
@@ -35,7 +37,7 @@ public final class Game {
 			Long id,
 			Long roomId,
 			String roomCode,
-			GameStatus status,
+			GameState state,
 			GameSettings settings,
 			List<Player> players,
 			List<Card> outOfPlay,
@@ -44,7 +46,7 @@ public final class Game {
 		this.id = id;
 		this.roomId = roomId;
 		this.roomCode = roomCode;
-		this.status = status;
+		this.state = state;
 		this.settings = settings;
 		this.players = List.copyOf(players);
 		this.outOfPlay = List.copyOf(outOfPlay);
@@ -95,7 +97,7 @@ public final class Game {
 				null,
 				roomId,
 				roomCode,
-				GameStatus.IN_PROGRESS,
+				GameStates.inProgress(),
 				settings,
 				seated,
 				dealt.remaining().cards(),
@@ -104,7 +106,26 @@ public final class Game {
 	}
 
 	public Game withId(Long newId) {
-		return new Game(newId, roomId, roomCode, status, settings, players, outOfPlay, currentRound, createdAt);
+		return new Game(newId, roomId, roomCode, state, settings, players, outOfPlay, currentRound, createdAt);
+	}
+
+	/** Used by game-state transitions. */
+	public Game withState(GameState newState) {
+		if (newState == null) {
+			throw new ValidationException("Game state is required");
+		}
+		if (newState == state) {
+			return this;
+		}
+		return new Game(id, roomId, roomCode, newState, settings, players, outOfPlay, currentRound, createdAt);
+	}
+
+	public Game finish() {
+		return state.finish(this);
+	}
+
+	public Game abort() {
+		return state.abort(this);
 	}
 
 	public Game markDisconnected(Actor actor) {
@@ -137,14 +158,18 @@ public final class Game {
 		List<Card> dead = new ArrayList<>(outOfPlay);
 		dead.addAll(removed.hand().cards());
 
-		GameStatus nextStatus = remaining.size() < GameSettings.MIN_PLAYERS ? GameStatus.ABORTED : status;
 		Round nextRound = currentRound;
-		if (nextStatus == GameStatus.IN_PROGRESS
-				&& currentRound.status() == RoundStatus.NEW_ROUND
+		if (remaining.size() >= GameSettings.MIN_PLAYERS
+				&& currentRound.isNewRound()
 				&& currentRound.lead().equals(actor)) {
 			nextRound = currentRound.withLead(remaining.get(random.nextInt(remaining.size())).actor());
 		}
-		return new Game(id, roomId, roomCode, nextStatus, settings, remaining, dead, nextRound, createdAt);
+
+		Game updated = new Game(id, roomId, roomCode, state, settings, remaining, dead, nextRound, createdAt);
+		if (remaining.size() < GameSettings.MIN_PLAYERS) {
+			return updated.abort();
+		}
+		return updated;
 	}
 
 	public Optional<Player> findPlayer(Actor actor) {
@@ -156,7 +181,7 @@ public final class Game {
 	}
 
 	public boolean isInProgress() {
-		return status == GameStatus.IN_PROGRESS;
+		return state.isInProgress();
 	}
 
 	private Game withPlayerStatus(Actor actor, PlayerStatus newStatus) {
@@ -170,7 +195,7 @@ public final class Game {
 		List<Player> updated = players.stream()
 				.map(player -> player.actor().equals(actor) ? player.withStatus(newStatus) : player)
 				.toList();
-		return new Game(id, roomId, roomCode, status, settings, updated, outOfPlay, currentRound, createdAt);
+		return new Game(id, roomId, roomCode, state, settings, updated, outOfPlay, currentRound, createdAt);
 	}
 
 	public Long getId() {
@@ -186,7 +211,7 @@ public final class Game {
 	}
 
 	public GameStatus getStatus() {
-		return status;
+		return state.status();
 	}
 
 	public GameSettings getSettings() {
