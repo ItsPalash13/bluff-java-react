@@ -33,7 +33,8 @@ final class OpenLockedState implements RoomState {
 
 	@Override
 	public void ensureJoinable(Room room) {
-		throw new ConflictException("Room is locked");
+		throw new ConflictException(
+				"This room is locked. Ask the host to unlock it before you can join.");
 	}
 
 	@Override

@@ -15,6 +15,7 @@ public class ChatEventResponse {
 	private String displayName;
 	private String text;
 	private Instant createdAt;
+	private String kind;
 
 	public ChatEventResponse() {
 	}
@@ -29,6 +30,7 @@ public class ChatEventResponse {
 		response.displayName = event.displayName();
 		response.text = event.text();
 		response.createdAt = event.createdAt();
+		response.kind = event.kind();
 		return response;
 	}
 
@@ -62,5 +64,9 @@ public class ChatEventResponse {
 
 	public Instant getCreatedAt() {
 		return createdAt;
+	}
+
+	public String getKind() {
+		return kind;
 	}
 }

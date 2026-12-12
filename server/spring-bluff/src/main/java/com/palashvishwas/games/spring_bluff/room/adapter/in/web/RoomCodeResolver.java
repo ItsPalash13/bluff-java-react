@@ -21,7 +21,8 @@ public class RoomCodeResolver {
 	public Long requireRoomId(String roomCode) {
 		return findRoom(roomCode)
 				.map(Room::getId)
-				.orElseThrow(() -> new NotFoundException("Room not found"));
+				.orElseThrow(() -> new NotFoundException(
+						"No room found with that code. Check the code and try again."));
 	}
 
 	public Optional<Long> findRoomId(String roomCode) {

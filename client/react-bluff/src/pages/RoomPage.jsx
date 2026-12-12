@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import * as actorApi from '../api/actor'
 import * as gameApi from '../api/game'
 import { ApiError } from '../api/http'
+import { joinRoomErrorMessage } from '../api/roomErrors'
 import * as roomsApi from '../api/rooms'
 import { useAuth } from '../auth/useAuth'
 import { allowsAnonymous } from '../config'
@@ -140,9 +141,20 @@ export default function RoomPage() {
           appendChatMessage({
             id: event.messageId,
             roomCode: event.roomCode,
+            kind: event.kind || 'user',
             actorType: event.actorType,
             actorId: event.actorId,
             displayName: event.displayName,
+            text: event.text,
+            createdAt: event.createdAt,
+          })
+          break
+        case 'CHAT_SYSTEM_MESSAGE':
+          appendChatMessage({
+            id: event.messageId,
+            roomCode: event.roomCode,
+            kind: 'system',
+            displayName: event.displayName || 'System',
             text: event.text,
             createdAt: event.createdAt,
           })
@@ -152,15 +164,10 @@ export default function RoomPage() {
           mergeEventRoom(event.room)
           break
         case 'MEMBER_JOINED':
-          pushToast(`${memberLabel(event.member)} joined`)
-          mergeEventRoom(event.room)
-          break
         case 'MEMBER_DISCONNECTED':
-          pushToast(`${memberLabel(event.member)} disconnected`)
-          mergeEventRoom(event.room)
-          break
         case 'MEMBER_RECONNECTED':
-          pushToast(`${memberLabel(event.member)} reconnected`)
+        case 'ADMIN_CHANGED':
+          // Notices arrive as CHAT_SYSTEM_MESSAGE from the server.
           mergeEventRoom(event.room)
           break
         case 'MEMBER_LEFT': {
@@ -180,14 +187,9 @@ export default function RoomPage() {
             navigate('/', { replace: true })
             break
           }
-          pushToast(`${memberLabel(event.member)} left`)
           mergeEventRoom(event.room)
           break
         }
-        case 'ADMIN_CHANGED':
-          pushToast(`${memberLabel(event.admin)} is now admin`)
-          mergeEventRoom(event.room)
-          break
         case 'ROOM_CLOSED':
           pushToast('Room closed')
           setRoom(null)
@@ -196,12 +198,19 @@ export default function RoomPage() {
           navigate('/', { replace: true })
           break
         case 'GAME_STARTED':
-          pushToast('Game started')
+        case 'GAME_CARDS_PLAYED':
           void refreshGame().catch(() => {
             if (event.game) {
               setGame(event.game)
             }
           })
+          break
+        case 'GAME_TURN_TIMEOUT':
+          if (event.game) {
+            setGame(event.game)
+          } else {
+            void refreshGame().catch(() => {})
+          }
           break
         case 'GAME_PLAYER_DISCONNECTED':
         case 'GAME_PLAYER_RECONNECTED':
@@ -212,8 +221,8 @@ export default function RoomPage() {
           } else {
             void refreshGame().catch(() => {})
           }
-          if (event.type === 'GAME_ABORTED') {
-            pushToast('Game aborted')
+          if (event.type === 'GAME_PLAYER_REMOVED') {
+            void refreshGame().catch(() => {})
           }
           break
         default:
@@ -300,7 +309,7 @@ export default function RoomPage() {
     }
   }
 
-  async function onJoin(event) {
+  async function onJoin(event, asSpectator = false) {
     event.preventDefault()
     setError('')
     setPending(true)
@@ -318,10 +327,12 @@ export default function RoomPage() {
       } else {
         displayName = user?.name || displayName
       }
-      const joined = await roomsApi.joinRoom(roomCode, displayName)
+      const joined = asSpectator
+        ? await roomsApi.spectateRoom(roomCode, displayName)
+        : await roomsApi.joinRoom(roomCode, displayName)
       applyRoom(joined)
     } catch (err) {
-      setError(err.message || 'Could not join room')
+      setError(joinRoomErrorMessage(err, { asSpectator }))
     } finally {
       setPending(false)
     }
@@ -374,6 +385,26 @@ export default function RoomPage() {
     }
   }
 
+  async function onPlayCards(cards, declaredRank) {
+    setError('')
+    setPending(true)
+    try {
+      applyGame(await gameApi.playCards(roomCode, cards, declaredRank))
+    } catch (err) {
+      setError(err.message || 'Could not play cards')
+    } finally {
+      setPending(false)
+    }
+  }
+
+  const leaveToLobbyAfterReconnectFailure = useCallback(() => {
+    roomsApi.leaveRoom(roomCode).catch(() => {})
+    setRoom(null)
+    setGame(null)
+    setHand([])
+    navigate('/', { replace: true })
+  }, [navigate, roomCode])
+
   if (!ready || loading) {
     return (
       <main className="screen">
@@ -383,12 +414,12 @@ export default function RoomPage() {
   }
 
   if (!room) {
+    const joinDisabled = pending || (isGuest && !nameDraft.trim()) || (!isGuest && !user)
     return (
       <main className="screen">
-        <form className="card" onSubmit={onJoin}>
+        <form className="card" onSubmit={(event) => onJoin(event, false)}>
           <p className="eyebrow">Room</p>
           <h1>{roomCode}</h1>
-          <p className="lede">Join this room to play.</p>
 
           {isGuest ? (
             <label>
@@ -409,12 +440,19 @@ export default function RoomPage() {
 
           {error ? <p className="error">{error}</p> : null}
 
-          <button
-            type="submit"
-            disabled={pending || (isGuest && !nameDraft.trim()) || (!isGuest && !user)}
-          >
-            {pending ? 'Joining…' : 'Join room'}
-          </button>
+          <div className="actions">
+            <button type="submit" disabled={joinDisabled}>
+              {pending ? 'Joining…' : 'Join as player'}
+            </button>
+            <button
+              type="button"
+              className="button-secondary"
+              disabled={joinDisabled}
+              onClick={(event) => onJoin(event, true)}
+            >
+              Join as spectator
+            </button>
+          </div>
 
           <p className="switch">
             <Link to="/">Back to lobby</Link>
@@ -429,6 +467,7 @@ export default function RoomPage() {
       roomCode={room.code}
       onEvent={handleSocketEvent}
       onRoomSync={applyRoom}
+      onReconnectFailed={leaveToLobbyAfterReconnectFailure}
     >
       <RoomSession
         room={room}
@@ -445,6 +484,7 @@ export default function RoomPage() {
         onRemoveMember={onRemoveMember}
         onDelete={onDelete}
         onStartGame={onStartGame}
+        onPlayCards={onPlayCards}
       />
     </RoomRealtimeProvider>
   )
@@ -465,6 +505,7 @@ function RoomSession({
   onRemoveMember,
   onDelete,
   onStartGame,
+  onPlayCards,
 }) {
   const { status: socketStatus, fatal: socketFatal, sendChatMessage } = useRoomRealtime()
   const isAdmin = Boolean(room.admin)
@@ -480,6 +521,10 @@ function RoomSession({
     playerCount <= 4 &&
     allPlayersOnline
   const myKey = me ? actorKey(me.type, me.id) : null
+  const myMembership = myKey
+    ? members.find((member) => actorKey(member.actorType, member.actorId) === myKey)
+    : null
+  const isSpectator = myMembership?.role === 'SPECTATOR'
   const [draft, setDraft] = useState('')
   const [chatError, setChatError] = useState('')
   const [sending, setSending] = useState(false)
@@ -527,6 +572,7 @@ function RoomSession({
               <p className="lede">
                 {room.locked ? 'locked' : 'open'}
                 {isAdmin ? ' · you are admin' : ''}
+                {isSpectator ? ' · spectating' : ''}
                 {' · '}
                 {socketStatus}
               </p>
@@ -580,7 +626,14 @@ function RoomSession({
           <div className="stack">
             <h2 className="section-title">Game</h2>
             {game ? (
-              <GamePanel game={game} hand={hand} me={me} />
+              <GamePanel
+                game={game}
+                hand={hand}
+                me={me}
+                watchOnly={isSpectator}
+                pending={pending}
+                onPlayCards={onPlayCards}
+              />
             ) : (
               <>
                 <p className="muted">
@@ -631,19 +684,28 @@ function RoomSession({
           </div>
 
           <div className="actions">
-            {room.locked ? (
-              <button type="button" disabled={pending} onClick={onUnlock}>
-                Unlock
-              </button>
-            ) : (
-              <button type="button" disabled={pending} onClick={onLock}>
-                Lock
-              </button>
-            )}
+            {isAdmin ? (
+              room.locked ? (
+                <button type="button" disabled={pending} onClick={onUnlock}>
+                  Unlock
+                </button>
+              ) : (
+                <button type="button" disabled={pending} onClick={onLock}>
+                  Lock
+                </button>
+              )
+            ) : null}
             <button type="button" className="button-secondary" disabled={pending} onClick={onLeave}>
               Leave room
             </button>
           </div>
+          {isAdmin && game ? (
+            <p className="muted">
+              {room.locked
+                ? 'Locked — no one can join (including spectators).'
+                : 'Unlocked — newcomers can spectate only while the game runs.'}
+            </p>
+          ) : null}
 
           <div className="stack">
             <h2 className="section-title">Danger zone</h2>
@@ -656,7 +718,7 @@ function RoomSession({
         <aside className="chat-panel" aria-label="Room chat">
           <div className="chat-panel__header">
             <h2 className="section-title">Chat</h2>
-            <p className="chat-panel__hint">Live only — last 50, cleared on refresh</p>
+            <p className="chat-panel__hint">Live only — last 50, includes room notices</p>
           </div>
 
           <ul className="chat-log" ref={chatLogRef}>
@@ -666,16 +728,32 @@ function RoomSession({
               </li>
             ) : (
               chatMessages.map((message) => (
-                <li key={message.id} className="chat-message">
-                  <div className="chat-message__meta">
-                    <span className="chat-message__author">
-                      {message.displayName || `${message.actorType}:${message.actorId}`}
-                    </span>
-                    <time dateTime={message.createdAt}>
-                      {formatChatTime(message.createdAt)}
-                    </time>
-                  </div>
-                  <p className="chat-message__text">{message.text}</p>
+                <li
+                  key={message.id}
+                  className={
+                    message.kind === 'system' ? 'chat-message chat-message--system' : 'chat-message'
+                  }
+                >
+                  {message.kind === 'system' ? (
+                    <p className="chat-message__system">
+                      <span>{message.text}</span>
+                      <time dateTime={message.createdAt}>
+                        {formatChatTime(message.createdAt)}
+                      </time>
+                    </p>
+                  ) : (
+                    <>
+                      <div className="chat-message__meta">
+                        <span className="chat-message__author">
+                          {message.displayName || `${message.actorType}:${message.actorId}`}
+                        </span>
+                        <time dateTime={message.createdAt}>
+                          {formatChatTime(message.createdAt)}
+                        </time>
+                      </div>
+                      <p className="chat-message__text">{message.text}</p>
+                    </>
+                  )}
                 </li>
               ))
             )}
@@ -712,20 +790,107 @@ function RoomSession({
   )
 }
 
-function GamePanel({ game, hand, me }) {
+function useActionCountdown(actionDeadlineAt) {
+  const [remainingSeconds, setRemainingSeconds] = useState(null)
+
+  useEffect(() => {
+    if (!actionDeadlineAt) {
+      setRemainingSeconds(null)
+      return undefined
+    }
+    const deadlineMs = Date.parse(actionDeadlineAt)
+    if (Number.isNaN(deadlineMs)) {
+      setRemainingSeconds(null)
+      return undefined
+    }
+    const tick = () => {
+      setRemainingSeconds(Math.max(0, Math.ceil((deadlineMs - Date.now()) / 1000)))
+    }
+    tick()
+    const id = window.setInterval(tick, 250)
+    return () => window.clearInterval(id)
+  }, [actionDeadlineAt])
+
+  return remainingSeconds
+}
+
+function GamePanel({ game, hand, me, watchOnly = false, pending, onPlayCards }) {
   const myKey = me ? actorKey(me.type, me.id) : null
   const leadKey = game.lead ? actorKey(game.lead.actorType, game.lead.actorId) : null
+  const currentKey = game.currentPlayer
+    ? actorKey(game.currentPlayer.actorType, game.currentPlayer.actorId)
+    : null
+  const seatedPlayer =
+    myKey != null &&
+    Array.isArray(game.players) &&
+    game.players.some((player) => actorKey(player.actorType, player.actorId) === myKey)
+  const isSpectator = watchOnly || !seatedPlayer
+  const isMyTurn = !isSpectator && myKey != null && myKey === currentKey
+  const isNewRound = game.roundStatus === 'NEW_ROUND'
   const players = Array.isArray(game.players) ? game.players : []
+  const [selected, setSelected] = useState([])
+  const [declaredRank, setDeclaredRank] = useState(game.declaredRank || 'ACE')
+  const remainingSeconds = useActionCountdown(game.actionDeadlineAt)
+
+  useEffect(() => {
+    setSelected([])
+    if (game.declaredRank) {
+      setDeclaredRank(game.declaredRank)
+    }
+  }, [game.revision, game.declaredRank, hand])
+
+  function cardKey(card, index) {
+    return `${card.rank}-${card.suit}-${index}`
+  }
+
+  function toggleCard(index) {
+    setSelected((prev) => {
+      if (prev.includes(index)) {
+        return prev.filter((i) => i !== index)
+      }
+      if (prev.length >= 4) {
+        return prev
+      }
+      return [...prev, index]
+    })
+  }
+
+  function submitPlay(event) {
+    event.preventDefault()
+    if (selected.length === 0 || pending) {
+      return
+    }
+    const cards = selected.map((index) => hand[index]).filter(Boolean)
+    // Always send — server blocks wrong turn / non-lead open ("Not your turn", etc.)
+    onPlayCards?.(cards, isNewRound ? declaredRank : undefined)
+  }
 
   return (
     <div className="game-panel">
       <p className="lede">
         {game.status}
-        {game.roundStatus ? ` · round ${game.roundStatus}` : ''}
+        {game.roundStatus ? ` · ${game.roundStatus}` : ''}
+        {game.declaredRank ? ` · claim ${formatRank(game.declaredRank)}` : ''}
         {' · '}
-        {game.cardsPerPlayer} cards each
+        pile {game.pileCardCount ?? 0}
+        {game.lastPlayCardCount ? ` · last +${game.lastPlayCardCount}` : ''}
         {game.outOfPlayCount > 0 ? ` · ${game.outOfPlayCount} out of play` : ''}
       </p>
+      {remainingSeconds != null ? (
+        <p className={remainingSeconds <= 5 ? 'lede' : 'muted'} aria-live="polite">
+          {isNewRound ? 'Lead must open' : 'Action'} in {remainingSeconds}s
+          {game.turnTimeoutSeconds ? ` / ${game.turnTimeoutSeconds}s` : ''}
+        </p>
+      ) : null}
+      {isSpectator ? (
+        <p className="muted">Spectating — public table only (no hand, no plays).</p>
+      ) : (
+        <p className={isMyTurn ? 'lede' : 'muted'}>
+          {isMyTurn
+            ? 'Your turn — pick 1–4 cards and play.'
+            : 'Not your turn — you can still try Play to see the server block.'}
+        </p>
+      )}
       <ul className="member-list">
         {players.map((player) => {
           const key = actorKey(player.actorType, player.actorId)
@@ -735,6 +900,7 @@ function GamePanel({ game, hand, me }) {
                 {player.displayName || key}
                 {myKey === key ? <span className="muted"> · you</span> : null}
                 {leadKey === key ? <span className="muted"> · lead</span> : null}
+                {currentKey === key ? <span className="muted"> · turn</span> : null}
               </span>
               <span className="member-row__meta">
                 <span className="badge">{player.status}</span>
@@ -744,24 +910,77 @@ function GamePanel({ game, hand, me }) {
           )
         })}
       </ul>
-      <div className="hand">
-        <h3 className="hand__title">Your hand</h3>
-        {hand.length === 0 ? (
-          <p className="muted">No cards (spectator or empty hand).</p>
-        ) : (
-          <ul className="hand__cards">
-            {hand.map((card, index) => (
-              <li key={`${card.rank}-${card.suit}-${index}`} className="playing-card">
-                <span className="playing-card__rank">{formatRank(card.rank)}</span>
-                <span className="playing-card__suit">{formatSuit(card.suit)}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+      {isSpectator ? null : (
+        <>
+          <div className="hand">
+            <h3 className="hand__title">Your hand</h3>
+            {hand.length === 0 ? (
+              <p className="muted">No cards left.</p>
+            ) : (
+              <ul className="hand__cards">
+                {hand.map((card, index) => {
+                  const active = selected.includes(index)
+                  return (
+                    <li key={cardKey(card, index)}>
+                      <button
+                        type="button"
+                        className={active ? 'playing-card playing-card--selected' : 'playing-card'}
+                        disabled={pending}
+                        onClick={() => toggleCard(index)}
+                      >
+                        <span className="playing-card__rank">{formatRank(card.rank)}</span>
+                        <span className="playing-card__suit">{formatSuit(card.suit)}</span>
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </div>
+          <form className="game-start" onSubmit={submitPlay}>
+            {isNewRound ? (
+              <label className="game-start__field">
+                Declared rank
+                <select
+                  value={declaredRank}
+                  disabled={pending}
+                  onChange={(event) => setDeclaredRank(event.target.value)}
+                >
+                  {RANKS.map((rank) => (
+                    <option key={rank} value={rank}>
+                      {formatRank(rank)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <p className="muted">Claiming {formatRank(game.declaredRank)}</p>
+            )}
+            <button type="submit" disabled={pending || selected.length === 0 || hand.length === 0}>
+              {pending ? 'Playing…' : `Play ${selected.length || ''} card(s)`}
+            </button>
+          </form>
+        </>
+      )}
     </div>
   )
 }
+
+const RANKS = [
+  'ACE',
+  'TWO',
+  'THREE',
+  'FOUR',
+  'FIVE',
+  'SIX',
+  'SEVEN',
+  'EIGHT',
+  'NINE',
+  'TEN',
+  'JACK',
+  'QUEEN',
+  'KING',
+]
 
 function formatRank(rank) {
   const map = {

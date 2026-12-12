@@ -45,6 +45,15 @@ public class InMemoryGameRepository implements GameRepository {
 	}
 
 	@Override
+	public boolean hasInProgressGame(Long roomId) {
+		if (roomId == null) {
+			return false;
+		}
+		return byRoomCode.values().stream()
+				.anyMatch(game -> roomId.equals(game.getRoomId()) && game.isInProgress());
+	}
+
+	@Override
 	public void deleteByRoomCode(String roomCode) {
 		byRoomCode.remove(key(roomCode));
 	}

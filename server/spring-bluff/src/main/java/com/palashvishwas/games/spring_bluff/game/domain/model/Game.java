@@ -8,18 +8,19 @@ import java.util.Random;
 
 import com.palashvishwas.games.spring_bluff.cards.domain.model.Card;
 import com.palashvishwas.games.spring_bluff.cards.domain.model.Deck;
+import com.palashvishwas.games.spring_bluff.cards.domain.model.Rank;
 import com.palashvishwas.games.spring_bluff.cards.domain.service.DeckDomainService;
 import com.palashvishwas.games.spring_bluff.game.domain.model.states.game.GameState;
 import com.palashvishwas.games.spring_bluff.game.domain.model.states.game.GameStates;
 import com.palashvishwas.games.spring_bluff.identity.actor.domain.Actor;
+import com.palashvishwas.games.spring_bluff.platform.exception.ConflictException;
 import com.palashvishwas.games.spring_bluff.platform.exception.ValidationException;
 
 /**
- * One game in a room. Immutable: every change returns a new {@link Game}
- * (or {@code this} when nothing changed).
+ * One game in a room. Immutable: every change returns a new {@link Game}.
  * <p>
- * Lifecycle behavior lives in {@link GameState}. Scope today: start (shuffle, deal, random lead)
- * and player presence/removal. Cards that leave play collect in {@link #getOutOfPlay()}.
+ * Play slice: lead opens {@code NEW_ROUND} with cards + declared rank; then players
+ * place 1–4 cards in seat order under {@code IN_PROGRESS}. Challenge comes later.
  */
 public final class Game {
 
@@ -31,6 +32,8 @@ public final class Game {
 	private final List<Player> players;
 	private final List<Card> outOfPlay;
 	private final Round currentRound;
+	private final PlayStack lastResolvedPlays;
+	private final long revision;
 	private final Instant createdAt;
 
 	private Game(
@@ -42,6 +45,8 @@ public final class Game {
 			List<Player> players,
 			List<Card> outOfPlay,
 			Round currentRound,
+			PlayStack lastResolvedPlays,
+			long revision,
 			Instant createdAt) {
 		this.id = id;
 		this.roomId = roomId;
@@ -51,13 +56,11 @@ public final class Game {
 		this.players = List.copyOf(players);
 		this.outOfPlay = List.copyOf(outOfPlay);
 		this.currentRound = currentRound;
+		this.lastResolvedPlays = lastResolvedPlays == null ? PlayStack.empty() : lastResolvedPlays;
+		this.revision = revision;
 		this.createdAt = createdAt;
 	}
 
-	/**
-	 * Shuffles one 52-card deck, deals {@code settings.cardsPerPlayer()} to each participant
-	 * (round-robin), keeps the rest out of play, and picks a random lead.
-	 */
 	public static Game start(
 			Long roomId,
 			String roomCode,
@@ -92,6 +95,7 @@ public final class Game {
 					Hand.of(dealt.hands().get(i).cards())));
 		}
 		Actor lead = seated.get(random.nextInt(playerCount)).actor();
+		Instant leadDeadline = now.plus(settings.turnTimeout());
 
 		return new Game(
 				null,
@@ -101,15 +105,16 @@ public final class Game {
 				settings,
 				seated,
 				dealt.remaining().cards(),
-				Round.newRound(lead),
+				Round.newRound(lead, leadDeadline),
+				PlayStack.empty(),
+				0L,
 				now);
 	}
 
 	public Game withId(Long newId) {
-		return new Game(newId, roomId, roomCode, state, settings, players, outOfPlay, currentRound, createdAt);
+		return copy(newId, state, players, outOfPlay, currentRound, lastResolvedPlays, revision);
 	}
 
-	/** Used by game-state transitions. */
 	public Game withState(GameState newState) {
 		if (newState == null) {
 			throw new ValidationException("Game state is required");
@@ -117,7 +122,7 @@ public final class Game {
 		if (newState == state) {
 			return this;
 		}
-		return new Game(id, roomId, roomCode, newState, settings, players, outOfPlay, currentRound, createdAt);
+		return copy(id, newState, players, outOfPlay, currentRound, lastResolvedPlays, revision + 1);
 	}
 
 	public Game finish() {
@@ -137,8 +142,87 @@ public final class Game {
 	}
 
 	/**
-	 * Removes the player; their hand goes out of play. Fewer than {@link GameSettings#MIN_PLAYERS}
-	 * left aborts the game. If the lead leaves a new round, a new lead is drawn at random.
+	 * Places 1–4 cards. Game owns hands / seat order; phase rules live on {@link Round}.
+	 */
+	public Game play(Actor actor, List<Card> cards, Rank declaredRank, Instant now) {
+		if (!isInProgress()) {
+			throw new ConflictException("Game is not in progress");
+		}
+		if (actor == null || now == null) {
+			throw new ValidationException("Actor and time are required");
+		}
+		if (cards == null || cards.size() < Play.MIN_CARDS || cards.size() > Play.MAX_CARDS) {
+			throw new ValidationException(
+					"Play must contain between " + Play.MIN_CARDS + " and " + Play.MAX_CARDS + " cards");
+		}
+		Player player = findPlayer(actor).orElseThrow(() -> new ConflictException("Not a player in this game"));
+		Hand nextHand = player.hand().without(cards);
+		Play play = new Play(actor, cards, now);
+		List<Player> nextPlayers = players.stream()
+				.map(p -> p.actor().equals(actor) ? p.withHand(nextHand) : p)
+				.toList();
+		Actor nextPlayer = TurnOrder.nextAfter(nextPlayers, actor);
+		Round nextRound = currentRound.play(actor, declaredRank, play, nextPlayer);
+		return copy(id, state, nextPlayers, outOfPlay, nextRound, lastResolvedPlays, revision + 1);
+	}
+
+	/**
+	 * Deadline fire. Game only gates match status and supplies roster context;
+	 * phase policy lives on {@link Round}.
+	 */
+	public Game handleTimeout(Instant now, Random random) {
+		if (!isInProgress()) {
+			return this;
+		}
+		if (now == null) {
+			throw new ValidationException("Time is required");
+		}
+		if (!currentRound.isActionDeadlinePassed(now)) {
+			return this;
+		}
+		if (random == null) {
+			throw new ValidationException("Random source is required");
+		}
+		Round nextRound = currentRound.handleTimeout(
+				onlineActorsInSeatOrder(),
+				lastResolvedPlays,
+				settings.turnTimeout(),
+				now,
+				random);
+		if (nextRound == currentRound) {
+			return this;
+		}
+		return withCurrentRound(nextRound);
+	}
+
+	public Game withCurrentRound(Round nextRound) {
+		if (nextRound == null) {
+			throw new ValidationException("Round is required");
+		}
+		if (nextRound == currentRound) {
+			return this;
+		}
+		return copy(id, state, players, outOfPlay, nextRound, lastResolvedPlays, revision + 1);
+	}
+
+	/**
+	 * Currently online (ACTIVE) seated actors in seat order.
+	 * Falls back to all seated actors only when nobody is ACTIVE.
+	 */
+	public List<Actor> onlineActorsInSeatOrder() {
+		List<Actor> online = players.stream()
+				.filter(player -> player.status() == PlayerStatus.ACTIVE)
+				.map(Player::actor)
+				.toList();
+		if (!online.isEmpty()) {
+			return online;
+		}
+		return players.stream().map(Player::actor).toList();
+	}
+
+	/**
+	 * Removes the player; hand → out of play. Round phase fixup (lead / current) via
+	 * {@link Round#afterPlayerLeft}.
 	 */
 	public Game removePlayer(Actor actor, Random random) {
 		if (!isInProgress()) {
@@ -158,18 +242,30 @@ public final class Game {
 		List<Card> dead = new ArrayList<>(outOfPlay);
 		dead.addAll(removed.hand().cards());
 
-		Round nextRound = currentRound;
-		if (remaining.size() >= GameSettings.MIN_PLAYERS
-				&& currentRound.isNewRound()
-				&& currentRound.lead().equals(actor)) {
-			nextRound = currentRound.withLead(remaining.get(random.nextInt(remaining.size())).actor());
-		}
-
-		Game updated = new Game(id, roomId, roomCode, state, settings, remaining, dead, nextRound, createdAt);
 		if (remaining.size() < GameSettings.MIN_PLAYERS) {
+			Game updated = copy(id, state, remaining, dead, currentRound, lastResolvedPlays, revision + 1);
 			return updated.abort();
 		}
-		return updated;
+
+		List<Actor> beforeSeats = players.stream().map(Player::actor).toList();
+		List<Actor> remainingSeats = remaining.stream().map(Player::actor).toList();
+		List<Actor> online = remaining.stream()
+				.filter(player -> player.status() == PlayerStatus.ACTIVE)
+				.map(Player::actor)
+				.toList();
+		Round nextRound = currentRound.afterPlayerLeft(
+				actor, beforeSeats, remainingSeats, online, lastResolvedPlays, random);
+
+		return copy(id, state, remaining, dead, nextRound, lastResolvedPlays, revision + 1);
+	}
+
+	/** Used when a challenge resolves; also handy for tests of lead succession. */
+	public Game withLastResolvedPlays(PlayStack plays) {
+		PlayStack next = plays == null ? PlayStack.empty() : plays;
+		if (next == lastResolvedPlays) {
+			return this;
+		}
+		return copy(id, state, players, outOfPlay, currentRound, next, revision + 1);
 	}
 
 	public Optional<Player> findPlayer(Actor actor) {
@@ -195,7 +291,29 @@ public final class Game {
 		List<Player> updated = players.stream()
 				.map(player -> player.actor().equals(actor) ? player.withStatus(newStatus) : player)
 				.toList();
-		return new Game(id, roomId, roomCode, state, settings, updated, outOfPlay, currentRound, createdAt);
+		return copy(id, state, updated, outOfPlay, currentRound, lastResolvedPlays, revision + 1);
+	}
+
+	private Game copy(
+			Long newId,
+			GameState newState,
+			List<Player> newPlayers,
+			List<Card> newOutOfPlay,
+			Round newRound,
+			PlayStack newLastResolved,
+			long newRevision) {
+		return new Game(
+				newId,
+				roomId,
+				roomCode,
+				newState,
+				settings,
+				newPlayers,
+				newOutOfPlay,
+				newRound,
+				newLastResolved,
+				newRevision,
+				createdAt);
 	}
 
 	public Long getId() {
@@ -228,6 +346,14 @@ public final class Game {
 
 	public Round getCurrentRound() {
 		return currentRound;
+	}
+
+	public PlayStack getLastResolvedPlays() {
+		return lastResolvedPlays;
+	}
+
+	public long getRevision() {
+		return revision;
 	}
 
 	public Instant getCreatedAt() {

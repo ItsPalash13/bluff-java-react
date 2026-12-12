@@ -45,14 +45,17 @@ public class RoomSecurity {
 		}
 	}
 
+	/**
+	 * Permission only — missing rooms are rejected later with {@code 404 Room not found}
+	 * (not {@code 403 Access denied}).
+	 */
 	public boolean canJoinRoom(String roomCode) {
-		return roomCodeResolver.findRoomId(roomCode).isPresent()
-				&& roomPermissions.hasGlobal(currentActor.requireActor(), PermissionCodes.JOIN_ROOM);
+		return roomPermissions.hasGlobal(currentActor.requireActor(), PermissionCodes.JOIN_ROOM);
 	}
 
+	/** Same as {@link #canJoinRoom}: existence is checked in the controller / use case. */
 	public boolean canSpectateRoom(String roomCode) {
-		return roomCodeResolver.findRoomId(roomCode).isPresent()
-				&& roomPermissions.hasGlobal(currentActor.requireActor(), PermissionCodes.JOIN_ROOM_AS_SPECTATOR);
+		return roomPermissions.hasGlobal(currentActor.requireActor(), PermissionCodes.JOIN_ROOM_AS_SPECTATOR);
 	}
 
 	public boolean canGetRoom(String roomCode) {

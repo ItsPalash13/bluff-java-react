@@ -1,6 +1,9 @@
 import { Client } from '@stomp/stompjs'
 import { wsUrl } from '../config'
 
+/** Give up and leave the room after this many failed reconnect cycles. */
+export const MAX_ROOM_RECONNECT_ATTEMPTS = 3
+
 /**
  * Subscribe to room realtime events with reconnect + exponential backoff.
  *
@@ -10,13 +13,14 @@ import { wsUrl } from '../config'
  *
  * @returns {{ close: () => void }}
  */
-export function subscribeToRoom(roomCode, { onEvent, onStatus, onSubscribed }) {
+export function subscribeToRoom(roomCode, { onEvent, onStatus, onSubscribed, onFatal }) {
 	const code = (roomCode || '').toUpperCase()
 	let closed = false
 	let subscription = null
 	let attempt = 0
 	let timer = null
 	let reconnecting = false
+	let fatalReported = false
 
 	const client = new Client({
 		brokerURL: wsUrl,
@@ -83,13 +87,35 @@ export function subscribeToRoom(roomCode, { onEvent, onStatus, onSubscribed }) {
 		}
 	}
 
+	function giveUp(reason) {
+		if (closed || fatalReported) {
+			return
+		}
+		fatalReported = true
+		closed = true
+		clearTimer()
+		onStatus?.('failed')
+		onFatal?.(reason)
+		try {
+			subscription?.unsubscribe()
+		} catch {
+			// ignore
+		}
+		subscription = null
+		void client.deactivate({ force: true })
+	}
+
 	function scheduleReconnect() {
 		if (closed || timer || reconnecting) {
 			return
 		}
-		const delay = Math.min(1000 * 2 ** attempt, 15000)
-		const jitter = Math.floor(Math.random() * 400)
 		attempt += 1
+		if (attempt > MAX_ROOM_RECONNECT_ATTEMPTS) {
+			giveUp('Lost connection after 3 reconnect attempts')
+			return
+		}
+		const delay = Math.min(1000 * 2 ** (attempt - 1), 15000)
+		const jitter = Math.floor(Math.random() * 400)
 		onStatus?.('reconnecting')
 		timer = setTimeout(() => {
 			timer = null

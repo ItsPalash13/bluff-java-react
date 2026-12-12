@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import * as actorApi from '../api/actor'
+import { joinRoomErrorMessage } from '../api/roomErrors'
 import * as roomsApi from '../api/rooms'
 import { useAuth } from '../auth/useAuth'
 import { allowsAnonymous, requiresLogin } from '../config'
@@ -93,7 +94,7 @@ export default function HomePage() {
       setJoinCode('')
       navigate(`/rooms/${room.code}`, { state: { room } })
     } catch (err) {
-      setError(err.message || 'Could not join room')
+      setError(joinRoomErrorMessage(err, { asSpectator }))
       setPending(false)
     }
   }

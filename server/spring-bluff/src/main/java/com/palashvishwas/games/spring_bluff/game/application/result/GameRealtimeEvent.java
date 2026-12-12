@@ -13,6 +13,8 @@ public record GameRealtimeEvent(
 		String reason) {
 
 	public static final String GAME_STARTED = "GAME_STARTED";
+	public static final String GAME_CARDS_PLAYED = "GAME_CARDS_PLAYED";
+	public static final String GAME_TURN_TIMEOUT = "GAME_TURN_TIMEOUT";
 	public static final String GAME_PLAYER_DISCONNECTED = "GAME_PLAYER_DISCONNECTED";
 	public static final String GAME_PLAYER_RECONNECTED = "GAME_PLAYER_RECONNECTED";
 	public static final String GAME_PLAYER_REMOVED = "GAME_PLAYER_REMOVED";

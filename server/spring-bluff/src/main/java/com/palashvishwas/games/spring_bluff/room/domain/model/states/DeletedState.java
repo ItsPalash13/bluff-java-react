@@ -33,7 +33,7 @@ final class DeletedState implements RoomState {
 
 	@Override
 	public void ensureJoinable(Room room) {
-		throw new ConflictException("Room is not open");
+		throw new ConflictException("This room no longer exists.");
 	}
 
 	@Override

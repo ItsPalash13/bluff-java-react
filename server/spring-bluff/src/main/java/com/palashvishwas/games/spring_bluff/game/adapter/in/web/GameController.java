@@ -1,5 +1,9 @@
 package com.palashvishwas.games.spring_bluff.game.adapter.in.web;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -10,10 +14,16 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.palashvishwas.games.spring_bluff.cards.domain.model.Card;
+import com.palashvishwas.games.spring_bluff.cards.domain.model.Rank;
+import com.palashvishwas.games.spring_bluff.cards.domain.model.Suit;
+import com.palashvishwas.games.spring_bluff.game.adapter.in.web.request.PlayCardsRequest;
 import com.palashvishwas.games.spring_bluff.game.adapter.in.web.request.StartGameRequest;
 import com.palashvishwas.games.spring_bluff.game.adapter.in.web.response.GameResponse;
+import com.palashvishwas.games.spring_bluff.game.application.command.PlayCardsCommand;
 import com.palashvishwas.games.spring_bluff.game.application.command.StartGameCommand;
 import com.palashvishwas.games.spring_bluff.game.application.port.in.GetGameUseCase;
+import com.palashvishwas.games.spring_bluff.game.application.port.in.PlayCardsUseCase;
 import com.palashvishwas.games.spring_bluff.game.application.port.in.StartGameUseCase;
 import com.palashvishwas.games.spring_bluff.identity.actor.application.port.in.CurrentActor;
 import com.palashvishwas.games.spring_bluff.identity.actor.domain.Actor;
@@ -21,23 +31,26 @@ import com.palashvishwas.games.spring_bluff.platform.exception.ValidationExcepti
 import com.palashvishwas.games.spring_bluff.room.adapter.in.web.RoomCodeResolver;
 
 /**
- * Game HTTP API, scoped to a room. The response to {@code GET} contains only the caller's own hand.
+ * Game HTTP API, scoped to a room. The response to {@code GET} / {@code play} contains only the caller's hand.
  */
 @RestController
 @RequestMapping("/api/rooms/{roomCode}/game")
 public class GameController {
 
 	private final StartGameUseCase startGameUseCase;
+	private final PlayCardsUseCase playCardsUseCase;
 	private final GetGameUseCase getGameUseCase;
 	private final CurrentActor currentActor;
 	private final RoomCodeResolver roomCodeResolver;
 
 	public GameController(
 			StartGameUseCase startGameUseCase,
+			PlayCardsUseCase playCardsUseCase,
 			GetGameUseCase getGameUseCase,
 			CurrentActor currentActor,
 			RoomCodeResolver roomCodeResolver) {
 		this.startGameUseCase = startGameUseCase;
+		this.playCardsUseCase = playCardsUseCase;
 		this.getGameUseCase = getGameUseCase;
 		this.currentActor = currentActor;
 		this.roomCodeResolver = roomCodeResolver;
@@ -56,10 +69,50 @@ public class GameController {
 				startGameUseCase.start(new StartGameCommand(roomId, actor, request.cardsPerPlayer())));
 	}
 
+	@PostMapping("/play")
+	@PreAuthorize("@roomSecurity.canGetRoom(#roomCode)")
+	public GameResponse play(@PathVariable String roomCode, @RequestBody PlayCardsRequest request) {
+		if (request == null || request.cards() == null || request.cards().isEmpty()) {
+			throw new ValidationException("cards are required");
+		}
+		Actor actor = currentActor.requireActor();
+		List<Card> cards = new ArrayList<>();
+		for (PlayCardsRequest.CardRef ref : request.cards()) {
+			cards.add(Card.of(parseRank(ref.rank()), parseSuit(ref.suit())));
+		}
+		Rank declared = request.declaredRank() == null || request.declaredRank().isBlank()
+				? null
+				: parseRank(request.declaredRank());
+		return GameResponse.from(playCardsUseCase.play(
+				new PlayCardsCommand(roomCode.trim().toUpperCase(Locale.ROOT), actor, cards, declared)));
+	}
+
 	@GetMapping
 	@PreAuthorize("@roomSecurity.canGetRoom(#roomCode)")
 	public GameResponse get(@PathVariable String roomCode) {
 		Actor actor = currentActor.requireActor();
 		return GameResponse.from(getGameUseCase.getForMember(roomCode.trim().toUpperCase(), actor));
+	}
+
+	private static Rank parseRank(String value) {
+		if (value == null || value.isBlank()) {
+			throw new ValidationException("Card rank is required");
+		}
+		try {
+			return Rank.valueOf(value.trim().toUpperCase(Locale.ROOT));
+		} catch (IllegalArgumentException ex) {
+			throw new ValidationException("Unknown rank: " + value);
+		}
+	}
+
+	private static Suit parseSuit(String value) {
+		if (value == null || value.isBlank()) {
+			throw new ValidationException("Card suit is required");
+		}
+		try {
+			return Suit.valueOf(value.trim().toUpperCase(Locale.ROOT));
+		} catch (IllegalArgumentException ex) {
+			throw new ValidationException("Unknown suit: " + value);
+		}
 	}
 }

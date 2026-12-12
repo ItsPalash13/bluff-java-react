@@ -18,4 +18,14 @@ public record Player(Actor actor, String displayName, PlayerStatus status, Hand 
 		}
 		return new Player(actor, displayName, newStatus, hand);
 	}
+
+	public Player withHand(Hand newHand) {
+		if (newHand == null) {
+			throw new ValidationException("Hand is required");
+		}
+		if (newHand.equals(hand)) {
+			return this;
+		}
+		return new Player(actor, displayName, status, newHand);
+	}
 }

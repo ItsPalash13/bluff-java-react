@@ -7,6 +7,7 @@ import com.palashvishwas.games.spring_bluff.platform.exception.ConflictException
 import com.palashvishwas.games.spring_bluff.platform.exception.NotFoundException;
 import com.palashvishwas.games.spring_bluff.room.application.command.RoomActorCommand;
 import com.palashvishwas.games.spring_bluff.room.application.port.in.JoinRoomUseCase;
+import com.palashvishwas.games.spring_bluff.room.application.port.out.ActiveGameQuery;
 import com.palashvishwas.games.spring_bluff.room.application.port.out.RoomEventPublisher;
 import com.palashvishwas.games.spring_bluff.room.application.port.out.RoomMemberRepository;
 import com.palashvishwas.games.spring_bluff.room.application.port.out.RoomRepository;
@@ -29,6 +30,7 @@ public class JoinRoomService implements JoinRoomUseCase {
 	private final RoomStatePort roomState;
 	private final RoomEventPublisher eventPublisher;
 	private final RoomLockRegistry roomLocks;
+	private final ActiveGameQuery activeGameQuery;
 
 	public JoinRoomService(
 			RoomPermissionService roomPermissionService,
@@ -36,13 +38,15 @@ public class JoinRoomService implements JoinRoomUseCase {
 			RoomMemberRepository roomMemberRepository,
 			RoomStatePort roomState,
 			RoomEventPublisher eventPublisher,
-			RoomLockRegistry roomLocks) {
+			RoomLockRegistry roomLocks,
+			ActiveGameQuery activeGameQuery) {
 		this.roomPermissionService = roomPermissionService;
 		this.roomRepository = roomRepository;
 		this.roomMemberRepository = roomMemberRepository;
 		this.roomState = roomState;
 		this.eventPublisher = eventPublisher;
 		this.roomLocks = roomLocks;
+		this.activeGameQuery = activeGameQuery;
 	}
 
 	@Override
@@ -60,8 +64,12 @@ public class JoinRoomService implements JoinRoomUseCase {
 
 		JoinOutcome outcome = roomLocks.execute(command.roomId(), () -> {
 			Room room = roomRepository.findById(command.roomId())
-					.orElseThrow(() -> new NotFoundException("Room not found"));
+					.orElseThrow(() -> new NotFoundException(
+							"No room found with that code. Check the code and try again."));
 			room.ensureJoinable();
+			if (role == RoomMemberRole.PLAYER && activeGameQuery.hasInProgressGame(room.getId())) {
+				throw new ConflictException("Game already in progress — join as a spectator");
+			}
 			if (role == RoomMemberRole.PLAYER && seatedPlayers(room.getId()) >= Room.MAX_PLAYERS) {
 				throw new ConflictException("Room is full");
 			}

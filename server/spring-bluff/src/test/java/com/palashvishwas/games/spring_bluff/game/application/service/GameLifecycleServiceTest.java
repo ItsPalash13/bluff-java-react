@@ -8,6 +8,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.times;
 
 import java.time.Instant;
 import java.util.List;
@@ -22,6 +23,7 @@ import com.palashvishwas.games.spring_bluff.cards.domain.service.DeckDomainServi
 import com.palashvishwas.games.spring_bluff.game.adapter.out.memory.InMemoryGameRepository;
 import com.palashvishwas.games.spring_bluff.game.application.command.StartGameCommand;
 import com.palashvishwas.games.spring_bluff.game.application.port.out.GameEventPublisher;
+import com.palashvishwas.games.spring_bluff.game.application.port.out.GameTurnTimerPort;
 import com.palashvishwas.games.spring_bluff.game.application.result.GameRealtimeEvent;
 import com.palashvishwas.games.spring_bluff.game.application.result.GameView;
 import com.palashvishwas.games.spring_bluff.game.domain.model.Game;
@@ -32,9 +34,7 @@ import com.palashvishwas.games.spring_bluff.identity.actor.domain.UserActor;
 import com.palashvishwas.games.spring_bluff.platform.exception.ConflictException;
 import com.palashvishwas.games.spring_bluff.platform.exception.ForbiddenException;
 import com.palashvishwas.games.spring_bluff.platform.exception.ValidationException;
-import com.palashvishwas.games.spring_bluff.room.application.command.RoomActorCommand;
 import com.palashvishwas.games.spring_bluff.room.application.port.in.GetRoomUseCase;
-import com.palashvishwas.games.spring_bluff.room.application.port.in.LockRoomUseCase;
 import com.palashvishwas.games.spring_bluff.room.application.port.in.RoomPermissionPort;
 import com.palashvishwas.games.spring_bluff.room.application.result.MemberView;
 import com.palashvishwas.games.spring_bluff.room.application.result.RoomDetailView;
@@ -53,20 +53,20 @@ class GameLifecycleServiceTest {
 
 	private RoomPermissionPort permissions;
 	private GetRoomUseCase getRoom;
-	private LockRoomUseCase lockRoom;
 	private InMemoryGameRepository repository;
 	private GameEventPublisher publisher;
+	private GameTurnTimerPort turnTimer;
 	private GameLifecycleService service;
 
 	@BeforeEach
 	void setUp() {
 		permissions = mock(RoomPermissionPort.class);
 		getRoom = mock(GetRoomUseCase.class);
-		lockRoom = mock(LockRoomUseCase.class);
 		repository = new InMemoryGameRepository();
 		publisher = mock(GameEventPublisher.class);
+		turnTimer = mock(GameTurnTimerPort.class);
 		service = new GameLifecycleService(
-				permissions, getRoom, lockRoom, repository, publisher, new DeckDomainService(), new Random(1));
+				permissions, getRoom, repository, publisher, turnTimer, new DeckDomainService(), new Random(1));
 	}
 
 	private static MemberView member(Actor actor, RoomMemberRole role, boolean online) {
@@ -89,7 +89,7 @@ class GameLifecycleServiceTest {
 	}
 
 	@Test
-	void startDealsLocksRoomAndPublishesStartedWithoutHands() {
+	void startDealsAndPublishesStartedWithoutHands() {
 		roomIs(threeOnline());
 
 		GameView view = service.start(new StartGameCommand(ROOM_ID, admin, 10));
@@ -100,9 +100,9 @@ class GameLifecycleServiceTest {
 		assertThat(view.hand()).hasSize(10);
 		assertThat(view.game().outOfPlayCount()).isEqualTo(52 - 30);
 		assertThat(repository.findByRoomCode(CODE)).isPresent();
+		assertThat(repository.hasInProgressGame(ROOM_ID)).isTrue();
 
 		verify(permissions).requireInRoom(admin, ROOM_ID, PermissionCodes.START_GAME);
-		verify(lockRoom).lock(new RoomActorCommand(ROOM_ID, admin));
 		ArgumentCaptor<GameRealtimeEvent> event = ArgumentCaptor.forClass(GameRealtimeEvent.class);
 		verify(publisher).publish(event.capture());
 		assertThat(event.getValue().type()).isEqualTo(GameRealtimeEvent.GAME_STARTED);
@@ -128,7 +128,6 @@ class GameLifecycleServiceTest {
 
 		assertThatThrownBy(() -> service.start(new StartGameCommand(ROOM_ID, admin, 5)))
 				.isInstanceOf(ConflictException.class);
-		verify(lockRoom, never()).lock(any());
 	}
 
 	@Test
@@ -137,7 +136,6 @@ class GameLifecycleServiceTest {
 
 		assertThatThrownBy(() -> service.start(new StartGameCommand(ROOM_ID, admin, 5)))
 				.isInstanceOf(ValidationException.class);
-		verify(lockRoom, never()).lock(any());
 	}
 
 	@Test
@@ -166,18 +164,6 @@ class GameLifecycleServiceTest {
 
 		assertThatThrownBy(() -> service.start(new StartGameCommand(ROOM_ID, admin, 5)))
 				.isInstanceOf(ConflictException.class);
-	}
-
-	@Test
-	void startRollsBackGameWhenRoomLockFails() {
-		roomIs(threeOnline());
-		doThrow(new ConflictException("Room already locked"))
-				.when(lockRoom).lock(new RoomActorCommand(ROOM_ID, admin));
-
-		assertThatThrownBy(() -> service.start(new StartGameCommand(ROOM_ID, admin, 5)))
-				.isInstanceOf(ConflictException.class);
-		assertThat(repository.findByRoomCode(CODE)).isEmpty();
-		verify(publisher, never()).publish(any());
 	}
 
 	@Test
@@ -213,7 +199,7 @@ class GameLifecycleServiceTest {
 		assertThat(statusOf(bob)).isEqualTo(PlayerStatus.ACTIVE);
 
 		ArgumentCaptor<GameRealtimeEvent> events = ArgumentCaptor.forClass(GameRealtimeEvent.class);
-		verify(publisher, org.mockito.Mockito.times(3)).publish(events.capture());
+		verify(publisher, times(3)).publish(events.capture());
 		assertThat(events.getAllValues()).extracting(GameRealtimeEvent::type).containsExactly(
 				GameRealtimeEvent.GAME_STARTED,
 				GameRealtimeEvent.GAME_PLAYER_DISCONNECTED,
@@ -232,7 +218,7 @@ class GameLifecycleServiceTest {
 		assertThat(game.getPlayers()).hasSize(2);
 		assertThat(game.getOutOfPlay()).hasSize(22 + 10);
 		ArgumentCaptor<GameRealtimeEvent> events = ArgumentCaptor.forClass(GameRealtimeEvent.class);
-		verify(publisher, org.mockito.Mockito.times(2)).publish(events.capture());
+		verify(publisher, times(2)).publish(events.capture());
 		GameRealtimeEvent removed = events.getAllValues().get(1);
 		assertThat(removed.type()).isEqualTo(GameRealtimeEvent.GAME_PLAYER_REMOVED);
 		assertThat(removed.subject()).isEqualTo(bob);
@@ -250,7 +236,7 @@ class GameLifecycleServiceTest {
 
 		assertThat(repository.findByRoomCode(CODE).orElseThrow().getStatus()).isEqualTo(GameStatus.ABORTED);
 		ArgumentCaptor<GameRealtimeEvent> events = ArgumentCaptor.forClass(GameRealtimeEvent.class);
-		verify(publisher, org.mockito.Mockito.times(3)).publish(events.capture());
+		verify(publisher, times(3)).publish(events.capture());
 		assertThat(events.getAllValues()).extracting(GameRealtimeEvent::type).containsExactly(
 				GameRealtimeEvent.GAME_STARTED,
 				GameRealtimeEvent.GAME_PLAYER_REMOVED,

@@ -7,10 +7,18 @@ import { subscribeToRoom } from './roomSocket'
  * Owns the room WebSocket. Mount only while the user is inside a joined room
  * (not on lobby / join gate).
  */
-export default function RoomRealtimeProvider({ roomCode, onEvent, onRoomSync, children }) {
+export default function RoomRealtimeProvider({
+	roomCode,
+	onEvent,
+	onRoomSync,
+	onReconnectFailed,
+	children,
+}) {
 	const [status, setStatus] = useState('idle')
+	const [fatal, setFatal] = useState(null)
 	const onEventRef = useRef(onEvent)
 	const onRoomSyncRef = useRef(onRoomSync)
+	const onReconnectFailedRef = useRef(onReconnectFailed)
 	const socketRef = useRef(null)
 
 	useEffect(() => {
@@ -22,21 +30,35 @@ export default function RoomRealtimeProvider({ roomCode, onEvent, onRoomSync, ch
 	}, [onRoomSync])
 
 	useEffect(() => {
+		onReconnectFailedRef.current = onReconnectFailed
+	}, [onReconnectFailed])
+
+	useEffect(() => {
 		const code = (roomCode || '').toUpperCase()
 		if (!code) {
 			setStatus('idle')
+			setFatal(null)
 			socketRef.current = null
 			return undefined
 		}
 
 		let active = true
 		setStatus('connecting')
+		setFatal(null)
 		const handle = subscribeToRoom(code, {
 			onEvent: (event) => onEventRef.current?.(event),
 			onStatus: (next) => {
 				if (active) {
 					setStatus(next)
 				}
+			},
+			onFatal: (reason) => {
+				if (!active) {
+					return
+				}
+				setFatal(reason)
+				setStatus('failed')
+				onReconnectFailedRef.current?.(reason)
 			},
 			onSubscribed: () => {
 				roomsApi
@@ -73,6 +95,7 @@ export default function RoomRealtimeProvider({ roomCode, onEvent, onRoomSync, ch
 		<RoomRealtimeContext.Provider
 			value={{
 				status,
+				fatal,
 				roomCode: (roomCode || '').toUpperCase(),
 				sendChatMessage,
 			}}

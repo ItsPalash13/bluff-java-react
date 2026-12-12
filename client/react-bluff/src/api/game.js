@@ -11,3 +11,14 @@ export function startGame(roomCode, cardsPerPlayer) {
 export function getGame(roomCode) {
   return api(`/api/rooms/${encodeURIComponent(roomCode)}/game`)
 }
+
+export function playCards(roomCode, cards, declaredRank) {
+  return api(`/api/rooms/${encodeURIComponent(roomCode)}/game/play`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      cards,
+      declaredRank: declaredRank || undefined,
+    }),
+  })
+}

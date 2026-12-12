@@ -42,6 +42,20 @@ public final class Hand {
 		return cards.contains(card);
 	}
 
+	/** Removes each card once; fails if any card is missing. */
+	public Hand without(List<Card> toRemove) {
+		if (toRemove == null || toRemove.isEmpty()) {
+			throw new ValidationException("Cards to remove are required");
+		}
+		List<Card> remaining = new java.util.ArrayList<>(cards);
+		for (Card card : toRemove) {
+			if (!remaining.remove(card)) {
+				throw new ValidationException("Card is not in hand: " + card);
+			}
+		}
+		return new Hand(remaining);
+	}
+
 	@Override
 	public boolean equals(Object other) {
 		if (this == other) {

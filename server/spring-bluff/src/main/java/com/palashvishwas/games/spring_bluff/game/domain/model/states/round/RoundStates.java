@@ -13,12 +13,17 @@ public final class RoundStates {
 		return NewRoundState.INSTANCE;
 	}
 
+	public static RoundState inProgress() {
+		return InProgressRoundState.INSTANCE;
+	}
+
 	public static RoundState of(RoundStatus status) {
 		if (status == null) {
 			throw new ValidationException("Round status is required");
 		}
 		return switch (status) {
 			case NEW_ROUND -> NewRoundState.INSTANCE;
+			case IN_PROGRESS -> InProgressRoundState.INSTANCE;
 		};
 	}
 }

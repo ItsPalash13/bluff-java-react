@@ -18,5 +18,8 @@ public interface GameRepository {
 
 	Optional<Game> findByRoomCode(String roomCode);
 
+	/** True when an {@code IN_PROGRESS} game exists for this room id. */
+	boolean hasInProgressGame(Long roomId);
+
 	void deleteByRoomCode(String roomCode);
 }

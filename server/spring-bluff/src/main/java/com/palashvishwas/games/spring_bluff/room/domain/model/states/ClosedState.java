@@ -33,7 +33,7 @@ final class ClosedState implements RoomState {
 
 	@Override
 	public void ensureJoinable(Room room) {
-		throw new ConflictException("Room is not open");
+		throw new ConflictException("This room is closed and no longer accepting joins.");
 	}
 
 	@Override

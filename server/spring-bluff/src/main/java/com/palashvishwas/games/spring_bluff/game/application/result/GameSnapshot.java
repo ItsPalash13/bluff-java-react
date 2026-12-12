@@ -1,31 +1,50 @@
 package com.palashvishwas.games.spring_bluff.game.application.result;
 
+import java.time.Instant;
 import java.util.List;
 
+import com.palashvishwas.games.spring_bluff.cards.domain.model.Rank;
 import com.palashvishwas.games.spring_bluff.game.domain.model.Game;
 import com.palashvishwas.games.spring_bluff.game.domain.model.GameStatus;
 import com.palashvishwas.games.spring_bluff.game.domain.model.RoundStatus;
 import com.palashvishwas.games.spring_bluff.identity.actor.domain.Actor;
 
-/** Public game state. Safe to broadcast to the whole room: contains no hands. */
+/** Public game state. Safe to broadcast: no hand faces. */
 public record GameSnapshot(
 		Long id,
 		String roomCode,
 		GameStatus status,
+		long revision,
 		int cardsPerPlayer,
+		long turnTimeoutSeconds,
 		RoundStatus roundStatus,
 		Actor lead,
+		Actor currentPlayer,
+		Rank declaredRank,
+		int pileCardCount,
+		int lastPlayCardCount,
+		/** Server clock end of the current action window; clients derive countdown from this. */
+		Instant actionDeadlineAt,
 		List<PlayerSnapshot> players,
 		int outOfPlayCount) {
 
 	public static GameSnapshot from(Game game) {
+		var round = game.getCurrentRound();
+		int lastPlay = round.pile().lastPlay().map(play -> play.cardCount()).orElse(0);
 		return new GameSnapshot(
 				game.getId(),
 				game.getRoomCode(),
 				game.getStatus(),
+				game.getRevision(),
 				game.getSettings().cardsPerPlayer(),
-				game.getCurrentRound().status(),
-				game.getCurrentRound().lead(),
+				game.getSettings().turnTimeout().toSeconds(),
+				round.status(),
+				round.lead(),
+				round.currentPlayer(),
+				round.declaredRank(),
+				round.pile().cardCount(),
+				lastPlay,
+				round.actionDeadlineAt(),
 				game.getPlayers().stream().map(PlayerSnapshot::from).toList(),
 				game.getOutOfPlay().size());
 	}

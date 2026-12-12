@@ -13,9 +13,14 @@ public record ChatRealtimeEvent(
 		String actorId,
 		String displayName,
 		String text,
-		Instant createdAt) {
+		Instant createdAt,
+		String kind) {
 
 	public static final String CHAT_MESSAGE_ADDED = "CHAT_MESSAGE_ADDED";
+	public static final String CHAT_SYSTEM_MESSAGE = "CHAT_SYSTEM_MESSAGE";
+
+	public static final String KIND_USER = "user";
+	public static final String KIND_SYSTEM = "system";
 
 	public static ChatRealtimeEvent added(
 			String roomCode,
@@ -32,6 +37,28 @@ public record ChatRealtimeEvent(
 				actor.id(),
 				displayName,
 				text,
-				createdAt);
+				createdAt,
+				KIND_USER);
+	}
+
+	public static ChatRealtimeEvent system(
+			String roomCode,
+			String messageId,
+			String text,
+			Instant createdAt) {
+		return new ChatRealtimeEvent(
+				CHAT_SYSTEM_MESSAGE,
+				roomCode,
+				messageId,
+				null,
+				null,
+				"System",
+				text,
+				createdAt,
+				KIND_SYSTEM);
+	}
+
+	public boolean isSystem() {
+		return KIND_SYSTEM.equals(kind);
 	}
 }
