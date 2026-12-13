@@ -199,6 +199,8 @@ export default function RoomPage() {
           break
         case 'GAME_STARTED':
         case 'GAME_CARDS_PLAYED':
+        case 'GAME_PASSED':
+        case 'GAME_FLUSHED':
           void refreshGame().catch(() => {
             if (event.game) {
               setGame(event.game)
@@ -397,6 +399,18 @@ export default function RoomPage() {
     }
   }
 
+  async function onPassTurn() {
+    setError('')
+    setPending(true)
+    try {
+      applyGame(await gameApi.passTurn(roomCode))
+    } catch (err) {
+      setError(err.message || 'Could not pass')
+    } finally {
+      setPending(false)
+    }
+  }
+
   const leaveToLobbyAfterReconnectFailure = useCallback(() => {
     roomsApi.leaveRoom(roomCode).catch(() => {})
     setRoom(null)
@@ -485,6 +499,7 @@ export default function RoomPage() {
         onDelete={onDelete}
         onStartGame={onStartGame}
         onPlayCards={onPlayCards}
+        onPassTurn={onPassTurn}
       />
     </RoomRealtimeProvider>
   )
@@ -506,6 +521,7 @@ function RoomSession({
   onDelete,
   onStartGame,
   onPlayCards,
+  onPassTurn,
 }) {
   const { status: socketStatus, fatal: socketFatal, sendChatMessage } = useRoomRealtime()
   const isAdmin = Boolean(room.admin)
@@ -633,6 +649,7 @@ function RoomSession({
                 watchOnly={isSpectator}
                 pending={pending}
                 onPlayCards={onPlayCards}
+                onPassTurn={onPassTurn}
               />
             ) : (
               <>
@@ -814,7 +831,7 @@ function useActionCountdown(actionDeadlineAt) {
   return remainingSeconds
 }
 
-function GamePanel({ game, hand, me, watchOnly = false, pending, onPlayCards }) {
+function GamePanel({ game, hand, me, watchOnly = false, pending, onPlayCards, onPassTurn }) {
   const myKey = me ? actorKey(me.type, me.id) : null
   const leadKey = game.lead ? actorKey(game.lead.actorType, game.lead.actorId) : null
   const currentKey = game.currentPlayer
@@ -827,6 +844,7 @@ function GamePanel({ game, hand, me, watchOnly = false, pending, onPlayCards }) 
   const isSpectator = watchOnly || !seatedPlayer
   const isMyTurn = !isSpectator && myKey != null && myKey === currentKey
   const isNewRound = game.roundStatus === 'NEW_ROUND'
+  const canPass = isMyTurn && !isNewRound
   const players = Array.isArray(game.players) ? game.players : []
   const [selected, setSelected] = useState([])
   const [declaredRank, setDeclaredRank] = useState(game.declaredRank || 'ACE')
@@ -887,7 +905,9 @@ function GamePanel({ game, hand, me, watchOnly = false, pending, onPlayCards }) 
       ) : (
         <p className={isMyTurn ? 'lede' : 'muted'}>
           {isMyTurn
-            ? 'Your turn — pick 1–4 cards and play.'
+            ? isNewRound
+              ? 'Your turn — open with 1–4 cards and a declared rank.'
+              : 'Your turn — play 1–4 cards or pass.'
             : 'Not your turn — you can still try Play to see the server block.'}
         </p>
       )}
@@ -956,9 +976,21 @@ function GamePanel({ game, hand, me, watchOnly = false, pending, onPlayCards }) 
             ) : (
               <p className="muted">Claiming {formatRank(game.declaredRank)}</p>
             )}
-            <button type="submit" disabled={pending || selected.length === 0 || hand.length === 0}>
-              {pending ? 'Playing…' : `Play ${selected.length || ''} card(s)`}
-            </button>
+            <div className="actions">
+              <button type="submit" disabled={pending || selected.length === 0 || hand.length === 0}>
+                {pending ? 'Playing…' : `Play ${selected.length || ''} card(s)`}
+              </button>
+              {canPass ? (
+                <button
+                  type="button"
+                  className="button-secondary"
+                  disabled={pending}
+                  onClick={() => onPassTurn?.()}
+                >
+                  {pending ? '…' : 'Pass'}
+                </button>
+              ) : null}
+            </div>
           </form>
         </>
       )}

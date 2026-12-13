@@ -2,8 +2,10 @@ package com.palashvishwas.games.spring_bluff.game.domain.model.states.round;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Random;
+import java.util.Set;
 
 import com.palashvishwas.games.spring_bluff.cards.domain.model.Rank;
 import com.palashvishwas.games.spring_bluff.game.domain.model.LeadSuccession;
@@ -13,6 +15,7 @@ import com.palashvishwas.games.spring_bluff.game.domain.model.Round;
 import com.palashvishwas.games.spring_bluff.game.domain.model.RoundStatus;
 import com.palashvishwas.games.spring_bluff.identity.actor.domain.Actor;
 import com.palashvishwas.games.spring_bluff.platform.exception.ConflictException;
+import com.palashvishwas.games.spring_bluff.platform.exception.ValidationException;
 
 final class InProgressRoundState implements RoundState {
 
@@ -53,7 +56,41 @@ final class InProgressRoundState implements RoundState {
 		return round.withPileAndCurrent(round.pile().push(play), nextPlayer);
 	}
 
-	/** Turn timeout during an open pile is not implemented yet. */
+	@Override
+	public Round afterPass(
+			Round round,
+			Actor actor,
+			List<Actor> seatOrder,
+			Duration turnTimeout,
+			Instant now) {
+		if (actor == null || now == null) {
+			throw new ValidationException("Actor and time are required");
+		}
+		if (!actor.equals(round.currentPlayer())) {
+			throw new ConflictException("Not your turn");
+		}
+		if (round.pile().isEmpty()) {
+			throw new ConflictException("Nothing to pass on");
+		}
+		if (seatOrder == null || seatOrder.isEmpty()) {
+			throw new ValidationException("Seat order is required");
+		}
+		if (turnTimeout == null) {
+			throw new ValidationException("Turn timeout is required");
+		}
+
+		Set<Actor> passed = Round.withPasser(round.passedSinceLastPlay(), actor);
+		if (Round.everyonePassed(passed, seatOrder)) {
+			return flush(round, seatOrder, turnTimeout, now);
+		}
+
+		Actor next = LeadSuccession.nextEligibleSeat(seatOrder, actor, seatOrder);
+		if (next == null) {
+			return round;
+		}
+		return round.withCurrentPlayerAndPassed(next, passed).withActionDeadline(now.plus(turnTimeout));
+	}
+
 	@Override
 	public Round handleTimeout(
 			Round round,
@@ -62,7 +99,10 @@ final class InProgressRoundState implements RoundState {
 			Duration turnTimeout,
 			Instant now,
 			Random random) {
-		return round;
+		List<Actor> seats = (onlineInSeatOrder != null && !onlineInSeatOrder.isEmpty())
+				? onlineInSeatOrder
+				: List.of(round.currentPlayer());
+		return afterPass(round, round.currentPlayer(), seats, turnTimeout, now);
 	}
 
 	@Override
@@ -73,17 +113,55 @@ final class InProgressRoundState implements RoundState {
 			List<Actor> remainingSeatOrder,
 			List<Actor> onlineAmongRemaining,
 			PlayStack leadHistory,
+			Duration turnTimeout,
+			Instant now,
 			Random random) {
-		if (!removed.equals(round.currentPlayer())) {
-			return round;
-		}
 		if (remainingSeatOrder == null || remainingSeatOrder.isEmpty()) {
 			return round;
 		}
-		Actor next = LeadSuccession.nextAfterRemoval(seatOrderBeforeRemoval, removed, remainingSeatOrder);
-		if (next == null) {
-			next = remainingSeatOrder.get(0);
+		if (turnTimeout == null || now == null) {
+			throw new ValidationException("Turn timeout and time are required");
 		}
-		return round.withCurrentPlayer(next);
+
+		// Current leave = auto-pass among who remains.
+		if (removed.equals(round.currentPlayer())) {
+			Set<Actor> passed = Round.withPasser(round.passedSinceLastPlay(), removed);
+			Set<Actor> passedAmongRemaining = without(passed, removed);
+			if (Round.everyonePassed(passedAmongRemaining, remainingSeatOrder)) {
+				return flush(round, remainingSeatOrder, turnTimeout, now);
+			}
+			Actor next = LeadSuccession.nextAfterRemoval(
+					seatOrderBeforeRemoval, removed, remainingSeatOrder);
+			if (next == null) {
+				next = remainingSeatOrder.get(0);
+			}
+			return round
+					.withCurrentPlayerAndPassed(next, passedAmongRemaining)
+					.withActionDeadline(now.plus(turnTimeout));
+		}
+
+		// Turn already crossed them / they are waiting: drop from the pass set; maybe flush.
+		Set<Actor> passedAmongRemaining = without(round.passedSinceLastPlay(), removed);
+		if (Round.everyonePassed(passedAmongRemaining, remainingSeatOrder)) {
+			return flush(round, remainingSeatOrder, turnTimeout, now);
+		}
+		return round.withPassedSinceLastPlay(passedAmongRemaining);
+	}
+
+	private static Round flush(Round round, List<Actor> seatOrder, Duration turnTimeout, Instant now) {
+		Actor lastPlayer = round.pile().lastPlay().map(Play::actor).orElse(null);
+		Actor newLead;
+		if (lastPlayer != null && seatOrder.contains(lastPlayer)) {
+			newLead = lastPlayer;
+		} else {
+			newLead = seatOrder.get(0);
+		}
+		return Round.newRound(newLead, now.plus(turnTimeout));
+	}
+
+	private static Set<Actor> without(Set<Actor> passed, Actor removed) {
+		Set<Actor> next = new HashSet<>(passed == null ? Set.of() : passed);
+		next.remove(removed);
+		return Set.copyOf(next);
 	}
 }

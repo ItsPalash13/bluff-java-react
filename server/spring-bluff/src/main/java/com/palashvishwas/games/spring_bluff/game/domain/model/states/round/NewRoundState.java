@@ -66,6 +66,16 @@ final class NewRoundState implements RoundState {
 	}
 
 	@Override
+	public Round afterPass(
+			Round round,
+			Actor actor,
+			List<Actor> seatOrder,
+			Duration turnTimeout,
+			Instant now) {
+		throw new ConflictException("Cannot pass before the round is opened");
+	}
+
+	@Override
 	public Round handleTimeout(
 			Round round,
 			List<Actor> onlineInSeatOrder,
@@ -88,6 +98,8 @@ final class NewRoundState implements RoundState {
 			List<Actor> remainingSeatOrder,
 			List<Actor> onlineAmongRemaining,
 			PlayStack leadHistory,
+			Duration turnTimeout,
+			Instant now,
 			Random random) {
 		if (!removed.equals(round.lead())) {
 			return round;

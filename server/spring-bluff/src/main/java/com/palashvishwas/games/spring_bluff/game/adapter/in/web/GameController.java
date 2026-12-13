@@ -20,9 +20,11 @@ import com.palashvishwas.games.spring_bluff.cards.domain.model.Suit;
 import com.palashvishwas.games.spring_bluff.game.adapter.in.web.request.PlayCardsRequest;
 import com.palashvishwas.games.spring_bluff.game.adapter.in.web.request.StartGameRequest;
 import com.palashvishwas.games.spring_bluff.game.adapter.in.web.response.GameResponse;
+import com.palashvishwas.games.spring_bluff.game.application.command.PassTurnCommand;
 import com.palashvishwas.games.spring_bluff.game.application.command.PlayCardsCommand;
 import com.palashvishwas.games.spring_bluff.game.application.command.StartGameCommand;
 import com.palashvishwas.games.spring_bluff.game.application.port.in.GetGameUseCase;
+import com.palashvishwas.games.spring_bluff.game.application.port.in.PassTurnUseCase;
 import com.palashvishwas.games.spring_bluff.game.application.port.in.PlayCardsUseCase;
 import com.palashvishwas.games.spring_bluff.game.application.port.in.StartGameUseCase;
 import com.palashvishwas.games.spring_bluff.identity.actor.application.port.in.CurrentActor;
@@ -31,7 +33,8 @@ import com.palashvishwas.games.spring_bluff.platform.exception.ValidationExcepti
 import com.palashvishwas.games.spring_bluff.room.adapter.in.web.RoomCodeResolver;
 
 /**
- * Game HTTP API, scoped to a room. The response to {@code GET} / {@code play} contains only the caller's hand.
+ * Game HTTP API, scoped to a room.
+ * Responses for {@code GET}, {@code play}, and {@code pass} include only the caller's hand.
  */
 @RestController
 @RequestMapping("/api/rooms/{roomCode}/game")
@@ -39,6 +42,7 @@ public class GameController {
 
 	private final StartGameUseCase startGameUseCase;
 	private final PlayCardsUseCase playCardsUseCase;
+	private final PassTurnUseCase passTurnUseCase;
 	private final GetGameUseCase getGameUseCase;
 	private final CurrentActor currentActor;
 	private final RoomCodeResolver roomCodeResolver;
@@ -46,11 +50,13 @@ public class GameController {
 	public GameController(
 			StartGameUseCase startGameUseCase,
 			PlayCardsUseCase playCardsUseCase,
+			PassTurnUseCase passTurnUseCase,
 			GetGameUseCase getGameUseCase,
 			CurrentActor currentActor,
 			RoomCodeResolver roomCodeResolver) {
 		this.startGameUseCase = startGameUseCase;
 		this.playCardsUseCase = playCardsUseCase;
+		this.passTurnUseCase = passTurnUseCase;
 		this.getGameUseCase = getGameUseCase;
 		this.currentActor = currentActor;
 		this.roomCodeResolver = roomCodeResolver;
@@ -85,6 +91,14 @@ public class GameController {
 				: parseRank(request.declaredRank());
 		return GameResponse.from(playCardsUseCase.play(
 				new PlayCardsCommand(roomCode.trim().toUpperCase(Locale.ROOT), actor, cards, declared)));
+	}
+
+	@PostMapping("/pass")
+	@PreAuthorize("@roomSecurity.canGetRoom(#roomCode)")
+	public GameResponse pass(@PathVariable String roomCode) {
+		Actor actor = currentActor.requireActor();
+		return GameResponse.from(passTurnUseCase.pass(
+				new PassTurnCommand(roomCode.trim().toUpperCase(Locale.ROOT), actor)));
 	}
 
 	@GetMapping

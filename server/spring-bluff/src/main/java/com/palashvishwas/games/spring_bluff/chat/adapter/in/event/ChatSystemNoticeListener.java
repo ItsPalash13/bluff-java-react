@@ -71,12 +71,26 @@ public class ChatSystemNoticeListener {
 		return switch (event.type()) {
 			case GameRealtimeEvent.GAME_STARTED -> "Game started";
 			case GameRealtimeEvent.GAME_CARDS_PLAYED -> cardsPlayedNotice(event);
-			case GameRealtimeEvent.GAME_TURN_TIMEOUT ->
-					"LEAD_TIMEOUT".equals(event.reason()) ? "Lead timed out" : "Turn timed out";
+			case GameRealtimeEvent.GAME_PASSED -> playerLabel(event.game(), event.subject()) + " passed";
+			case GameRealtimeEvent.GAME_FLUSHED -> "Pile flushed — new round";
+			case GameRealtimeEvent.GAME_TURN_TIMEOUT -> timeoutNotice(event);
 			case GameRealtimeEvent.GAME_ABORTED -> "Game aborted";
 			// DISCONNECTED / RECONNECTED / REMOVED: covered by room MEMBER_* (or silent).
 			default -> null;
 		};
+	}
+
+	private static String timeoutNotice(GameRealtimeEvent event) {
+		if ("LEAD_TIMEOUT".equals(event.reason())) {
+			return "Lead timed out";
+		}
+		if ("AUTO_PASS_FLUSH".equals(event.reason())) {
+			return "Auto-pass — pile flushed";
+		}
+		if ("AUTO_PASS".equals(event.reason())) {
+			return playerLabel(event.game(), event.subject()) + " auto-passed";
+		}
+		return "Turn timed out";
 	}
 
 	private static String cardsPlayedNotice(GameRealtimeEvent event) {

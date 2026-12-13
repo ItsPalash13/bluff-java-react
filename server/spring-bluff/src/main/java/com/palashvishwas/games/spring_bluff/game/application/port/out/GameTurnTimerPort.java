@@ -19,7 +19,7 @@ public interface GameTurnTimerPort {
 			return;
 		}
 		var round = game.getCurrentRound();
-		if (round.isNewRound() && round.actionDeadlineAt() != null) {
+		if (round.actionDeadlineAt() != null) {
 			schedule(game.getRoomCode(), game.getRevision(), round.actionDeadlineAt());
 		} else {
 			cancel(game.getRoomCode());

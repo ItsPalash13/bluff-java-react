@@ -22,3 +22,9 @@ export function playCards(roomCode, cards, declaredRank) {
     }),
   })
 }
+
+export function passTurn(roomCode) {
+  return api(`/api/rooms/${encodeURIComponent(roomCode)}/game/pass`, {
+    method: 'POST',
+  })
+}

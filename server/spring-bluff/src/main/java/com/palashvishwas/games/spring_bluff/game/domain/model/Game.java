@@ -162,13 +162,33 @@ public final class Game {
 				.map(p -> p.actor().equals(actor) ? p.withHand(nextHand) : p)
 				.toList();
 		Actor nextPlayer = TurnOrder.nextAfter(nextPlayers, actor);
-		Round nextRound = currentRound.play(actor, declaredRank, play, nextPlayer);
-		return copy(id, state, nextPlayers, outOfPlay, nextRound, lastResolvedPlays, revision + 1);
+		Round nextRound = currentRound
+				.play(actor, declaredRank, play, nextPlayer)
+				.withActionDeadline(now.plus(settings.turnTimeout()));
+		return applyRoundChange(nextPlayers, nextRound);
+	}
+
+	/**
+	 * Pass (IN_PROGRESS only). May flush when everyone else has passed since the last play.
+	 */
+	public Game pass(Actor actor, Instant now) {
+		if (!isInProgress()) {
+			throw new ConflictException("Game is not in progress");
+		}
+		if (actor == null || now == null) {
+			throw new ValidationException("Actor and time are required");
+		}
+		if (!hasPlayer(actor)) {
+			throw new ConflictException("Not a player in this game");
+		}
+		List<Actor> seats = players.stream().map(Player::actor).toList();
+		Round nextRound = currentRound.pass(actor, seats, settings.turnTimeout(), now);
+		return applyRoundChange(players, nextRound);
 	}
 
 	/**
 	 * Deadline fire. Game only gates match status and supplies roster context;
-	 * phase policy lives on {@link Round}.
+	 * phase policy lives on {@link Round} (lead skip or auto-pass / flush).
 	 */
 	public Game handleTimeout(Instant now, Random random) {
 		if (!isInProgress()) {
@@ -183,8 +203,11 @@ public final class Game {
 		if (random == null) {
 			throw new ValidationException("Random source is required");
 		}
+		List<Actor> turnContext = currentRound.isNewRound()
+				? onlineActorsInSeatOrder()
+				: players.stream().map(Player::actor).toList();
 		Round nextRound = currentRound.handleTimeout(
-				onlineActorsInSeatOrder(),
+				turnContext,
 				lastResolvedPlays,
 				settings.turnTimeout(),
 				now,
@@ -192,7 +215,7 @@ public final class Game {
 		if (nextRound == currentRound) {
 			return this;
 		}
-		return withCurrentRound(nextRound);
+		return applyRoundChange(players, nextRound);
 	}
 
 	public Game withCurrentRound(Round nextRound) {
@@ -202,7 +225,7 @@ public final class Game {
 		if (nextRound == currentRound) {
 			return this;
 		}
-		return copy(id, state, players, outOfPlay, nextRound, lastResolvedPlays, revision + 1);
+		return applyRoundChange(players, nextRound);
 	}
 
 	/**
@@ -221,10 +244,14 @@ public final class Game {
 	}
 
 	/**
-	 * Removes the player; hand → out of play. Round phase fixup (lead / current) via
-	 * {@link Round#afterPlayerLeft}.
+	 * Removes the player; hand → out of play. Current-player leave auto-passes; may flush when
+	 * every remaining player has already passed. Aborts when fewer than {@link GameSettings#MIN_PLAYERS}.
 	 */
 	public Game removePlayer(Actor actor, Random random) {
+		return removePlayer(actor, Instant.now(), random);
+	}
+
+	public Game removePlayer(Actor actor, Instant now, Random random) {
 		if (!isInProgress()) {
 			return this;
 		}
@@ -232,8 +259,8 @@ public final class Game {
 		if (found.isEmpty()) {
 			return this;
 		}
-		if (random == null) {
-			throw new ValidationException("Random source is required");
+		if (random == null || now == null) {
+			throw new ValidationException("Random source and time are required");
 		}
 		Player removed = found.get();
 		List<Player> remaining = players.stream()
@@ -243,6 +270,7 @@ public final class Game {
 		dead.addAll(removed.hand().cards());
 
 		if (remaining.size() < GameSettings.MIN_PLAYERS) {
+			dead.addAll(cardsInPile(currentRound.pile()));
 			Game updated = copy(id, state, remaining, dead, currentRound, lastResolvedPlays, revision + 1);
 			return updated.abort();
 		}
@@ -253,10 +281,60 @@ public final class Game {
 				.filter(player -> player.status() == PlayerStatus.ACTIVE)
 				.map(Player::actor)
 				.toList();
-		Round nextRound = currentRound.afterPlayerLeft(
-				actor, beforeSeats, remainingSeats, online, lastResolvedPlays, random);
+		Round previousRound = currentRound;
+		Round nextRound = previousRound.afterPlayerLeft(
+				actor,
+				beforeSeats,
+				remainingSeats,
+				online,
+				lastResolvedPlays,
+				settings.turnTimeout(),
+				now,
+				random);
 
-		return copy(id, state, remaining, dead, nextRound, lastResolvedPlays, revision + 1);
+		PlayStack resolved = lastResolvedPlays;
+		if (isFlush(previousRound, nextRound)) {
+			dead.addAll(cardsInPile(previousRound.pile()));
+			resolved = previousRound.pile();
+		}
+		return copy(id, state, remaining, dead, nextRound, resolved, revision + 1);
+	}
+
+	/**
+	 * Applies a new round; if the previous open pile was flushed into {@code NEW_ROUND},
+	 * moves those cards to out-of-play and records them as last resolved plays.
+	 */
+	private Game applyRoundChange(List<Player> nextPlayers, Round nextRound) {
+		if (nextRound == currentRound && nextPlayers == players) {
+			return this;
+		}
+		List<Card> dead = outOfPlay;
+		PlayStack resolved = lastResolvedPlays;
+		if (isFlush(currentRound, nextRound)) {
+			dead = new ArrayList<>(outOfPlay);
+			dead.addAll(cardsInPile(currentRound.pile()));
+			resolved = currentRound.pile();
+		}
+		return copy(id, state, nextPlayers, dead, nextRound, resolved, revision + 1);
+	}
+
+	private static boolean isFlush(Round previous, Round next) {
+		return previous != null
+				&& next != null
+				&& previous.isInProgress()
+				&& next.isNewRound()
+				&& !previous.pile().isEmpty();
+	}
+
+	private static List<Card> cardsInPile(PlayStack pile) {
+		if (pile == null || pile.isEmpty()) {
+			return List.of();
+		}
+		List<Card> cards = new ArrayList<>();
+		for (Play play : pile.plays()) {
+			cards.addAll(play.cards());
+		}
+		return cards;
 	}
 
 	/** Used when a challenge resolves; also handy for tests of lead succession. */

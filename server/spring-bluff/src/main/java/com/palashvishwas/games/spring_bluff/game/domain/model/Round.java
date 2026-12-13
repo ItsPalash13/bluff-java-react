@@ -2,9 +2,11 @@ package com.palashvishwas.games.spring_bluff.game.domain.model;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Random;
+import java.util.Set;
 
 import com.palashvishwas.games.spring_bluff.cards.domain.model.Rank;
 import com.palashvishwas.games.spring_bluff.game.domain.model.states.round.RoundState;
@@ -14,7 +16,7 @@ import com.palashvishwas.games.spring_bluff.platform.exception.ValidationExcepti
 
 /**
  * Current round: phase in {@link RoundState}, lead, current player, declared rank, pile,
- * and action deadline (server clock). Phase policy (play / timeout / leave) lives on state.
+ * who has passed since the last play, and action deadline. Phase policy lives on state.
  */
 public final class Round {
 
@@ -23,6 +25,8 @@ public final class Round {
 	private final Actor currentPlayer;
 	private final Rank declaredRank;
 	private final PlayStack pile;
+	/** Actors who passed since the last play; cleared when someone plays. */
+	private final Set<Actor> passedSinceLastPlay;
 	private final Instant actionDeadlineAt;
 
 	private Round(
@@ -31,6 +35,7 @@ public final class Round {
 			Actor currentPlayer,
 			Rank declaredRank,
 			PlayStack pile,
+			Set<Actor> passedSinceLastPlay,
 			Instant actionDeadlineAt) {
 		if (state == null || lead == null || currentPlayer == null || pile == null) {
 			throw new ValidationException("Round state, lead, current player and pile are required");
@@ -40,6 +45,7 @@ public final class Round {
 		this.currentPlayer = currentPlayer;
 		this.declaredRank = declaredRank;
 		this.pile = pile;
+		this.passedSinceLastPlay = Set.copyOf(passedSinceLastPlay == null ? Set.of() : passedSinceLastPlay);
 		this.actionDeadlineAt = actionDeadlineAt;
 	}
 
@@ -48,7 +54,7 @@ public final class Round {
 	}
 
 	public static Round newRound(Actor lead, Instant actionDeadlineAt) {
-		return new Round(RoundStates.newRound(), lead, lead, null, PlayStack.empty(), actionDeadlineAt);
+		return new Round(RoundStates.newRound(), lead, lead, null, PlayStack.empty(), Set.of(), actionDeadlineAt);
 	}
 
 	public Round withLead(Actor newLead) {
@@ -71,12 +77,20 @@ public final class Round {
 		return state.afterPlay(this, play, declaredRank, nextPlayer);
 	}
 
+	/**
+	 * Phase-gated pass. May advance the turn or flush when every seated player has passed
+	 * since the last play.
+	 */
+	public Round pass(Actor actor, List<Actor> seatOrder, Duration turnTimeout, Instant now) {
+		return state.afterPass(this, actor, seatOrder, turnTimeout, now);
+	}
+
 	public boolean isActionDeadlinePassed(Instant now) {
 		return actionDeadlineAt != null && now != null && !now.isBefore(actionDeadlineAt);
 	}
 
 	/**
-	 * Phase reaction to a fired turn timer. Returns a new round (or {@code this} if no-op).
+	 * Phase reaction to a fired turn timer. {@code NEW_ROUND}: skip lead; {@code IN_PROGRESS}: auto-pass.
 	 */
 	public Round handleTimeout(
 			List<Actor> onlineInSeatOrder,
@@ -87,13 +101,15 @@ public final class Round {
 		return state.handleTimeout(this, onlineInSeatOrder, leadHistory, turnTimeout, now, random);
 	}
 
-	/** Lead / current-player fixup when a seated actor leaves. */
+	/** Lead / current-player fixup when a seated actor leaves. Current leave = auto-pass. */
 	public Round afterPlayerLeft(
 			Actor removed,
 			List<Actor> seatOrderBeforeRemoval,
 			List<Actor> remainingSeatOrder,
 			List<Actor> onlineAmongRemaining,
 			PlayStack leadHistory,
+			Duration turnTimeout,
+			Instant now,
 			Random random) {
 		return state.afterPlayerLeft(
 				this,
@@ -102,6 +118,8 @@ public final class Round {
 				remainingSeatOrder,
 				onlineAmongRemaining,
 				leadHistory,
+				turnTimeout,
+				now,
 				random);
 	}
 
@@ -133,30 +151,56 @@ public final class Round {
 		if (next.equals(currentPlayer)) {
 			return this;
 		}
-		return new Round(state, lead, next, declaredRank, pile, actionDeadlineAt);
+		return new Round(state, lead, next, declaredRank, pile, passedSinceLastPlay, actionDeadlineAt);
+	}
+
+	public Round withCurrentPlayerAndPassed(Actor next, Set<Actor> passed) {
+		if (next == null) {
+			throw new ValidationException("Current player is required");
+		}
+		return new Round(state, lead, next, declaredRank, pile, passed, actionDeadlineAt);
+	}
+
+	public Round withPassedSinceLastPlay(Set<Actor> passed) {
+		return new Round(state, lead, currentPlayer, declaredRank, pile, passed, actionDeadlineAt);
 	}
 
 	public Round toInProgress(Rank rank, PlayStack nextPile, Actor nextPlayer) {
 		if (rank == null || nextPile == null || nextPlayer == null) {
 			throw new ValidationException("Declared rank, pile and next player are required");
 		}
-		return new Round(RoundStates.inProgress(), lead, nextPlayer, rank, nextPile, null);
+		return new Round(RoundStates.inProgress(), lead, nextPlayer, rank, nextPile, Set.of(), null);
 	}
 
 	public Round withPileAndCurrent(PlayStack nextPile, Actor nextPlayer) {
 		if (nextPile == null || nextPlayer == null) {
 			throw new ValidationException("Pile and next player are required");
 		}
-		return new Round(state, lead, nextPlayer, declaredRank, nextPile, actionDeadlineAt);
+		// A play resets the pass circle.
+		return new Round(state, lead, nextPlayer, declaredRank, nextPile, Set.of(), actionDeadlineAt);
 	}
 
 	/** Used by round-state transitions that rebuild a fresh new round. */
 	public Round withStateAndLead(RoundState newState, Actor newLead) {
-		return new Round(newState, newLead, newLead, null, PlayStack.empty(), actionDeadlineAt);
+		return new Round(newState, newLead, newLead, null, PlayStack.empty(), Set.of(), actionDeadlineAt);
 	}
 
 	public Round withActionDeadline(Instant deadline) {
-		return new Round(state, lead, currentPlayer, declaredRank, pile, deadline);
+		return new Round(state, lead, currentPlayer, declaredRank, pile, passedSinceLastPlay, deadline);
+	}
+
+	public static Set<Actor> withPasser(Set<Actor> existing, Actor passer) {
+		Set<Actor> next = new HashSet<>(existing == null ? Set.of() : existing);
+		next.add(passer);
+		return Set.copyOf(next);
+	}
+
+	public static boolean everyonePassed(Set<Actor> passed, List<Actor> seated) {
+		if (seated == null || seated.isEmpty()) {
+			return false;
+		}
+		Set<Actor> have = passed == null ? Set.of() : passed;
+		return have.containsAll(seated);
 	}
 
 	public RoundStatus status() {
@@ -187,7 +231,11 @@ public final class Round {
 		return pile;
 	}
 
-	/** When the current action window ends; {@code null} if no timer (e.g. mid-round v1). */
+	public Set<Actor> passedSinceLastPlay() {
+		return passedSinceLastPlay;
+	}
+
+	/** When the current action window ends; {@code null} if no timer. */
 	public Instant actionDeadlineAt() {
 		return actionDeadlineAt;
 	}
@@ -203,11 +251,13 @@ public final class Round {
 				&& currentPlayer.equals(round.currentPlayer)
 				&& Objects.equals(declaredRank, round.declaredRank)
 				&& pile.plays().equals(round.pile.plays())
+				&& passedSinceLastPlay.equals(round.passedSinceLastPlay)
 				&& Objects.equals(actionDeadlineAt, round.actionDeadlineAt);
 	}
 
 	@Override
 	public int hashCode() {
-		return Objects.hash(state.status(), lead, currentPlayer, declaredRank, pile.plays(), actionDeadlineAt);
+		return Objects.hash(
+				state.status(), lead, currentPlayer, declaredRank, pile.plays(), passedSinceLastPlay, actionDeadlineAt);
 	}
 }

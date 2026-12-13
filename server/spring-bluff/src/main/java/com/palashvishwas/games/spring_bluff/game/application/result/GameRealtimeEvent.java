@@ -14,6 +14,8 @@ public record GameRealtimeEvent(
 
 	public static final String GAME_STARTED = "GAME_STARTED";
 	public static final String GAME_CARDS_PLAYED = "GAME_CARDS_PLAYED";
+	public static final String GAME_PASSED = "GAME_PASSED";
+	public static final String GAME_FLUSHED = "GAME_FLUSHED";
 	public static final String GAME_TURN_TIMEOUT = "GAME_TURN_TIMEOUT";
 	public static final String GAME_PLAYER_DISCONNECTED = "GAME_PLAYER_DISCONNECTED";
 	public static final String GAME_PLAYER_RECONNECTED = "GAME_PLAYER_RECONNECTED";

@@ -13,10 +13,12 @@ import org.springframework.stereotype.Service;
 
 import com.palashvishwas.games.spring_bluff.auth.authorization.domain.PermissionCodes;
 import com.palashvishwas.games.spring_bluff.cards.domain.service.DeckDomainService;
+import com.palashvishwas.games.spring_bluff.game.application.command.PassTurnCommand;
 import com.palashvishwas.games.spring_bluff.game.application.command.PlayCardsCommand;
 import com.palashvishwas.games.spring_bluff.game.application.command.StartGameCommand;
 import com.palashvishwas.games.spring_bluff.game.application.port.in.GameMembershipUseCase;
 import com.palashvishwas.games.spring_bluff.game.application.port.in.HandleTurnTimeoutUseCase;
+import com.palashvishwas.games.spring_bluff.game.application.port.in.PassTurnUseCase;
 import com.palashvishwas.games.spring_bluff.game.application.port.in.PlayCardsUseCase;
 import com.palashvishwas.games.spring_bluff.game.application.port.in.StartGameUseCase;
 import com.palashvishwas.games.spring_bluff.game.application.port.out.GameEventPublisher;
@@ -46,7 +48,11 @@ import com.palashvishwas.games.spring_bluff.room.domain.model.RoomStatus;
  */
 @Service
 public class GameLifecycleService
-		implements StartGameUseCase, PlayCardsUseCase, GameMembershipUseCase, HandleTurnTimeoutUseCase {
+		implements StartGameUseCase,
+				PlayCardsUseCase,
+				PassTurnUseCase,
+				GameMembershipUseCase,
+				HandleTurnTimeoutUseCase {
 
 	private final RoomPermissionPort roomPermissions;
 	private final GetRoomUseCase getRoomUseCase;
@@ -147,6 +153,36 @@ public class GameLifecycleService
 	}
 
 	@Override
+	public GameView pass(PassTurnCommand command) {
+		String roomCode = normalize(command.roomCode());
+		List<GameRealtimeEvent> events = new java.util.ArrayList<>();
+		GameView view = withGameLock(roomCode, () -> {
+			Game before = gameRepository.findByRoomCode(roomCode)
+					.orElseThrow(() -> new NotFoundException("No game in this room"));
+			if (!before.isInProgress()) {
+				throw new ConflictException("Game is not in progress");
+			}
+			if (!before.hasPlayer(command.actor())) {
+				throw new ConflictException("Not a player in this game");
+			}
+			Game after = before.pass(command.actor(), Instant.now());
+			gameRepository.save(after);
+			turnTimer.sync(after);
+			boolean flushed = before.getCurrentRound().isInProgress() && after.getCurrentRound().isNewRound();
+			events.add(GameRealtimeEvent.of(
+					flushed ? GameRealtimeEvent.GAME_FLUSHED : GameRealtimeEvent.GAME_PASSED,
+					GameSnapshot.from(after),
+					command.actor(),
+					flushed ? "PASS_CIRCLE" : null));
+			return GameView.of(after, command.actor());
+		});
+		for (GameRealtimeEvent event : events) {
+			eventPublisher.publish(event);
+		}
+		return view;
+	}
+
+	@Override
 	public void handleTurnTimeout(String roomCode, long expectedRevision) {
 		String code = normalize(roomCode);
 		List<GameRealtimeEvent> events = withGameLock(code, () -> {
@@ -158,6 +194,10 @@ public class GameLifecycleService
 			if (before.getRevision() != expectedRevision) {
 				return List.of();
 			}
+			boolean wasNewRound = before.getCurrentRound().isNewRound();
+			Actor subject = wasNewRound
+					? before.getCurrentRound().lead()
+					: before.getCurrentRound().currentPlayer();
 			Game after = before.handleTimeout(Instant.now(), random);
 			if (after == before) {
 				turnTimer.sync(before);
@@ -165,11 +205,10 @@ public class GameLifecycleService
 			}
 			gameRepository.save(after);
 			turnTimer.sync(after);
-			return List.of(GameRealtimeEvent.of(
-					GameRealtimeEvent.GAME_TURN_TIMEOUT,
-					GameSnapshot.from(after),
-					before.getCurrentRound().lead(),
-					"LEAD_TIMEOUT"));
+			boolean flushed = !wasNewRound && after.getCurrentRound().isNewRound();
+			String reason = wasNewRound ? "LEAD_TIMEOUT" : (flushed ? "AUTO_PASS_FLUSH" : "AUTO_PASS");
+			String type = flushed ? GameRealtimeEvent.GAME_FLUSHED : GameRealtimeEvent.GAME_TURN_TIMEOUT;
+			return List.of(GameRealtimeEvent.of(type, GameSnapshot.from(after), subject, reason));
 		});
 		for (GameRealtimeEvent event : events) {
 			eventPublisher.publish(event);
@@ -206,6 +245,7 @@ public class GameLifecycleService
 			if (before == null || !before.isInProgress()) {
 				return List.of();
 			}
+			boolean wasInProgressRound = before.getCurrentRound().isInProgress();
 			Game after = mutation.apply(before);
 			if (after == before) {
 				return List.of();
@@ -214,6 +254,13 @@ public class GameLifecycleService
 			turnTimer.sync(after);
 			List<GameRealtimeEvent> published = new java.util.ArrayList<>();
 			published.add(GameRealtimeEvent.of(eventType, GameSnapshot.from(after), subject, reason));
+			if (wasInProgressRound && after.isInProgress() && after.getCurrentRound().isNewRound()) {
+				published.add(GameRealtimeEvent.of(
+						GameRealtimeEvent.GAME_FLUSHED,
+						GameSnapshot.from(after),
+						subject,
+						"LEAVE"));
+			}
 			if (!after.isInProgress()) {
 				turnTimer.cancel(roomCode);
 				published.add(GameRealtimeEvent.of(GameRealtimeEvent.GAME_ABORTED, GameSnapshot.from(after), null, reason));

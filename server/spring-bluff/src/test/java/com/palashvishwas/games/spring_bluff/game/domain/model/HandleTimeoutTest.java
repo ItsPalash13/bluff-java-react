@@ -97,33 +97,39 @@ class HandleTimeoutTest {
 	}
 
 	@Test
-	void inProgressTimeoutIsNoOpAtGameLevel() {
+	void inProgressTimeoutAutoPasses() {
 		Game game = start(9);
 		Actor lead = game.getCurrentRound().lead();
 		Card card = game.findPlayer(lead).orElseThrow().hand().cards().get(0);
 		Game opened = game.play(lead, List.of(card), Rank.QUEEN, NOW);
-		assertThat(opened.getCurrentRound().actionDeadlineAt()).isNull();
+		Actor current = opened.getCurrentRound().currentPlayer();
+		Instant deadline = opened.getCurrentRound().actionDeadlineAt();
+		assertThat(deadline).isNotNull();
 
-		Game after = opened.handleTimeout(NOW.plusSeconds(60), new Random(1));
-		assertThat(after).isSameAs(opened);
+		Game after = opened.handleTimeout(deadline, new Random(1));
+
+		assertThat(after.getCurrentRound().currentPlayer()).isNotEqualTo(current);
+		assertThat(after.getCurrentRound().isInProgress()).isTrue();
+		assertThat(after.getCurrentRound().pile().cardCount()).isEqualTo(1);
 	}
 
 	@Test
-	void inProgressRoundTimeoutIsNoOpViaState() {
+	void inProgressRoundTimeoutAutoPassesViaState() {
 		Game game = start(11);
 		Actor lead = game.getCurrentRound().lead();
 		Card card = game.findPlayer(lead).orElseThrow().hand().cards().get(0);
 		Game opened = game.play(lead, List.of(card), Rank.KING, NOW);
 		Round round = opened.getCurrentRound();
+		Actor current = round.currentPlayer();
 
 		Round after = round.handleTimeout(
-				opened.onlineActorsInSeatOrder(),
+				opened.getPlayers().stream().map(Player::actor).toList(),
 				opened.getLastResolvedPlays(),
 				opened.getSettings().turnTimeout(),
-				NOW.plusSeconds(60),
+				round.actionDeadlineAt(),
 				new Random(1));
 
-		assertThat(after).isSameAs(round);
+		assertThat(after.currentPlayer()).isNotEqualTo(current);
 		assertThat(after.isInProgress()).isTrue();
 	}
 }

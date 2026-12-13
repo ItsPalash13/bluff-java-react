@@ -13,9 +13,8 @@ import com.palashvishwas.games.spring_bluff.game.domain.model.RoundStatus;
 import com.palashvishwas.games.spring_bluff.identity.actor.domain.Actor;
 
 /**
- * Round phase: {@code NEW_ROUND} (lead opens) or {@code IN_PROGRESS} (plays continue).
- * Play, timeout, and leave succession policy live here. {@code Game} supplies roster context
- * (online / remaining seats, lead history, timeout duration) and applies the returned {@link Round}.
+ * Round phase: {@code NEW_ROUND} (lead opens) or {@code IN_PROGRESS} (play / pass / flush).
+ * {@code Game} supplies roster context and applies flush side effects (pile → out of play).
  */
 public interface RoundState {
 
@@ -30,11 +29,22 @@ public interface RoundState {
 	/** Throws if this actor cannot play in this phase. */
 	void assertCanPlay(Round round, Actor actor, Rank declaredRank);
 
-	/** Apply a validated play: update pile / phase / current player. */
+	/** Apply a validated play: update pile / phase / current player; resets pass circle. */
 	Round afterPlay(Round round, Play play, Rank declaredRank, Actor nextPlayer);
 
 	/**
-	 * Fired action deadline. {@code NEW_ROUND}: skip lead; {@code IN_PROGRESS}: turn timeout (later).
+	 * Pass (or auto-pass). Flush when consecutive passes since last play ≥ seated count
+	 * (everyone at the table has passed once; a new play resets the circle).
+	 */
+	Round afterPass(
+			Round round,
+			Actor actor,
+			List<Actor> seatOrder,
+			Duration turnTimeout,
+			Instant now);
+
+	/**
+	 * Fired action deadline. {@code NEW_ROUND}: skip lead; {@code IN_PROGRESS}: auto-pass.
 	 */
 	Round handleTimeout(
 			Round round,
@@ -45,8 +55,8 @@ public interface RoundState {
 			Random random);
 
 	/**
-	 * A seated player left. {@code NEW_ROUND}: re-pick lead if lead left;
-	 * {@code IN_PROGRESS}: advance current if current left.
+	 * Seated player left. Current player leave = auto-pass; others are dropped from the circle.
+	 * May flush if remaining seated players have all already passed.
 	 */
 	Round afterPlayerLeft(
 			Round round,
@@ -55,5 +65,7 @@ public interface RoundState {
 			List<Actor> remainingSeatOrder,
 			List<Actor> onlineAmongRemaining,
 			PlayStack leadHistory,
+			Duration turnTimeout,
+			Instant now,
 			Random random);
 }
