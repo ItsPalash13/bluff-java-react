@@ -62,7 +62,7 @@ export default function HomePage() {
     try {
       await actorApi.getMe()
       const room = await roomsApi.createRoom(getDisplayName())
-      navigate(`/rooms/${room.code}`, { state: { room } })
+      navigate(`/${room.code}`, { state: { room } })
     } catch (err) {
       setError(err.message || 'Could not create room')
       setPending(false)
@@ -74,7 +74,7 @@ export default function HomePage() {
     setPending(true)
     try {
       const room = await roomsApi.createRoom(user?.name)
-      navigate(`/rooms/${room.code}`, { state: { room } })
+      navigate(`/${room.code}`, { state: { room } })
     } catch (err) {
       setError(err.message || 'Could not create room')
       setPending(false)
@@ -86,13 +86,13 @@ export default function HomePage() {
     setError('')
     setPending(true)
     try {
-      const code = joinCode.trim().toUpperCase()
+      const code = joinCode.trim().toLowerCase()
       const displayName = user?.name || getDisplayName()
       const room = asSpectator
         ? await roomsApi.spectateRoom(code, displayName)
         : await roomsApi.joinRoom(code, displayName)
       setJoinCode('')
-      navigate(`/rooms/${room.code}`, { state: { room } })
+      navigate(`/${room.code}`, { state: { room } })
     } catch (err) {
       setError(joinRoomErrorMessage(err, { asSpectator }))
       setPending(false)
@@ -166,8 +166,8 @@ export default function HomePage() {
             Room code
             <input
               value={joinCode}
-              onChange={(event) => setJoinCode(event.target.value.toUpperCase())}
-              placeholder="e.g. AB12CD"
+              onChange={(event) => setJoinCode(event.target.value.toLowerCase())}
+              placeholder="e.g. ab12cd"
               autoComplete="off"
               spellCheck={false}
               required
@@ -207,7 +207,7 @@ export default function HomePage() {
                     {room.admin ? ' · admin' : ''}
                   </p>
                 </div>
-                <Link to={`/rooms/${room.code}`} state={{ room }}>
+                <Link to={`/${room.code}`} state={{ room }}>
                   Open
                 </Link>
               </li>

@@ -60,9 +60,9 @@ class CreateRoomServiceTest {
 	@Test
 	void createPersistsRoomAndAdminMembership() {
 		UserActor actor = UserActor.of(42L);
-		when(roomCodeGenerator.next()).thenReturn("ABCDEF");
-		when(roomRepository.existsByCode("ABCDEF")).thenReturn(false);
-		Room saved = Room.restore(10L, "ABCDEF", "ABCDEF", actor, false,
+		when(roomCodeGenerator.next()).thenReturn("abcdef");
+		when(roomRepository.existsByCode("abcdef")).thenReturn(false);
+		Room saved = Room.restore(10L, "abcdef", "abcdef", actor, false,
 				RoomStatus.OPEN,
 				java.time.Instant.parse("2026-01-01T00:00:00Z"),
 				java.time.Instant.parse("2026-01-01T00:00:00Z"));
@@ -73,7 +73,7 @@ class CreateRoomServiceTest {
 		when(roomState.bumpRevision(10L)).thenReturn(1L);
 		RoomDetailView detail = new RoomDetailView(
 				10L,
-				"ABCDEF",
+				"abcdef",
 				actor,
 				false,
 				RoomStatus.OPEN,
@@ -85,7 +85,7 @@ class CreateRoomServiceTest {
 		RoomView view = service.create(new CreateRoomCommand(actor, "Host"));
 
 		assertThat(view.id()).isEqualTo(10L);
-		assertThat(view.code()).isEqualTo("ABCDEF");
+		assertThat(view.code()).isEqualTo("abcdef");
 		assertThat(view.members()).hasSize(1);
 		verify(roomPermissionService).requireGlobal(actor, PermissionCodes.CREATE_ROOM);
 
@@ -94,7 +94,7 @@ class CreateRoomServiceTest {
 		assertThat(memberCaptor.getValue().getRole()).isEqualTo(RoomMemberRole.ROOM_ADMIN);
 		assertThat(memberCaptor.getValue().getActor()).isEqualTo(actor);
 		assertThat(memberCaptor.getValue().getRoomId()).isEqualTo(10L);
-		verify(idleTtl).touch("ABCDEF");
+		verify(idleTtl).touch("abcdef");
 	}
 
 	@Test

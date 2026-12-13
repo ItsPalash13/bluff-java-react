@@ -63,6 +63,6 @@ public class InMemoryGameRepository implements GameRepository {
 	}
 
 	private static String key(String roomCode) {
-		return roomCode.trim().toUpperCase(Locale.ROOT);
+		return roomCode.trim().toLowerCase(Locale.ROOT);
 	}
 }

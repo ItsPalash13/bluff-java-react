@@ -34,7 +34,7 @@ export default function RoomRealtimeProvider({
 	}, [onReconnectFailed])
 
 	useEffect(() => {
-		const code = (roomCode || '').toUpperCase()
+		const code = (roomCode || '').toLowerCase()
 		if (!code) {
 			setStatus('idle')
 			setFatal(null)
@@ -96,7 +96,7 @@ export default function RoomRealtimeProvider({
 			value={{
 				status,
 				fatal,
-				roomCode: (roomCode || '').toUpperCase(),
+				roomCode: (roomCode || '').toLowerCase(),
 				sendFeedItem,
 			}}
 		>

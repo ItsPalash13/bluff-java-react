@@ -30,7 +30,7 @@ function maxCardsPerPlayer(playerCount) {
 
 export default function RoomPage() {
   const { roomCode: roomCodeParam } = useParams()
-  const roomCode = (roomCodeParam || '').toUpperCase()
+  const roomCode = (roomCodeParam || '').toLowerCase()
   const location = useLocation()
   const navigate = useNavigate()
   const { user, ready } = useAuth()
@@ -120,7 +120,7 @@ export default function RoomPage() {
 
   const handleSocketEvent = useCallback(
     (event) => {
-      if (!event || (event.roomCode && event.roomCode.toUpperCase() !== roomCode)) {
+      if (!event || (event.roomCode && event.roomCode.toLowerCase() !== roomCode)) {
         return
       }
       if (typeof event.revision === 'number' && event.revision < revisionRef.current) {
@@ -432,8 +432,8 @@ export default function RoomPage() {
     setHand([])
     setFeedItems([])
     setError('Connection unstable — rejoin the room when ready.')
-    // Stay on /rooms/:code so the join gate shows (not lobby home).
-    navigate(`/rooms/${roomCode}`, { replace: true })
+    // Stay on /:code so the join gate shows (not lobby home).
+    navigate(`/${roomCode}`, { replace: true })
   }, [navigate, roomCode])
 
   if (!ready || loading) {
@@ -783,17 +783,15 @@ function RoomSession({
                       </time>
                     </p>
                   ) : (
-                    <>
-                      <div className="chat-message__meta">
-                        <span className="chat-message__author">
-                          {message.displayName || `${message.actorType}:${message.actorId}`}
-                        </span>
-                        <time dateTime={message.createdAt}>
-                          {formatFeedTime(message.createdAt)}
-                        </time>
-                      </div>
-                      <p className="chat-message__text">{message.text}</p>
-                    </>
+                    <p className="chat-message__line">
+                      <span className="chat-message__author">
+                        {message.displayName || `${message.actorType}:${message.actorId}`}
+                      </span>
+                      <span className="chat-message__text">{message.text}</span>
+                      <time dateTime={message.createdAt}>
+                        {formatFeedTime(message.createdAt)}
+                      </time>
+                    </p>
                   )}
                 </li>
               ))

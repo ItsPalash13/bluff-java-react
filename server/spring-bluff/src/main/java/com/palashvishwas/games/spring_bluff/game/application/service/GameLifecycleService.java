@@ -328,6 +328,6 @@ public class GameLifecycleService
 	}
 
 	private static String normalize(String roomCode) {
-		return roomCode.trim().toUpperCase(Locale.ROOT);
+		return roomCode.trim().toLowerCase(Locale.ROOT);
 	}
 }

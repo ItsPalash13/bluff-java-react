@@ -21,7 +21,7 @@ export const MAX_ROOM_RECONNECT_ATTEMPTS = 10
  * @returns {{ close: () => void }}
  */
 export function subscribeToRoom(roomCode, { onEvent, onStatus, onSubscribed, onFatal }) {
-	const code = (roomCode || '').toUpperCase()
+	const code = (roomCode || '').toLowerCase()
 	let closed = false
 	let subscription = null
 	let attempt = 0

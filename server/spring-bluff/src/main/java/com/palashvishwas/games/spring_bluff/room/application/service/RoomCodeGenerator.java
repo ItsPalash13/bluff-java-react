@@ -7,7 +7,8 @@ import org.springframework.stereotype.Component;
 @Component
 public class RoomCodeGenerator {
 
-	private static final char[] ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789".toCharArray();
+	/** Lowercase letters + digits; omits ambiguous 0/o, 1/i/l. */
+	private static final char[] ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789".toCharArray();
 	private final SecureRandom random = new SecureRandom();
 
 	public String next() {

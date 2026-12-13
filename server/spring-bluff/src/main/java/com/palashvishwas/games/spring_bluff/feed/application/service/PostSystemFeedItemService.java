@@ -32,7 +32,7 @@ public class PostSystemFeedItemService implements PostSystemFeedItemUseCase {
 		}
 		String text = normalize(command.text());
 		eventPublisher.publish(FeedRealtimeEvent.system(
-				command.roomCode().trim().toUpperCase(),
+				command.roomCode().trim().toLowerCase(java.util.Locale.ROOT),
 				UUID.randomUUID().toString(),
 				text,
 				Instant.now()));

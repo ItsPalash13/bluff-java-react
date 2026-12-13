@@ -1,6 +1,7 @@
 package com.palashvishwas.games.spring_bluff.room.domain.model;
 
 import java.time.Instant;
+import java.util.Locale;
 
 import com.palashvishwas.games.spring_bluff.identity.actor.domain.Actor;
 import com.palashvishwas.games.spring_bluff.platform.exception.ValidationException;
@@ -46,7 +47,7 @@ public class Room {
 		if (admin == null) {
 			throw new ValidationException("Admin actor is required");
 		}
-		String normalizedCode = code.trim().toUpperCase();
+		String normalizedCode = code.trim().toLowerCase(Locale.ROOT);
 		Instant now = Instant.now();
 		return new Room(null, normalizedCode, normalizedCode, admin, RoomStates.openUnlocked(), now, now);
 	}

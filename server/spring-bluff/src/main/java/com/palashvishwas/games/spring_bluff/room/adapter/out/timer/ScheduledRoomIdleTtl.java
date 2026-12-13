@@ -117,7 +117,7 @@ public class ScheduledRoomIdleTtl implements RoomIdleTtlPort {
 		if (roomCode == null || roomCode.isBlank()) {
 			return null;
 		}
-		return roomCode.trim().toUpperCase(Locale.ROOT);
+		return roomCode.trim().toLowerCase(Locale.ROOT);
 	}
 
 	private record Entry(long generation, ScheduledFuture<?> task) {

@@ -95,7 +95,7 @@ public class GameController {
 				? null
 				: parseRank(request.declaredRank());
 		return GameResponse.from(playCardsUseCase.play(
-				new PlayCardsCommand(roomCode.trim().toUpperCase(Locale.ROOT), actor, cards, declared)));
+				new PlayCardsCommand(roomCode.trim().toLowerCase(Locale.ROOT), actor, cards, declared)));
 	}
 
 	@PostMapping("/pass")
@@ -103,7 +103,7 @@ public class GameController {
 	public GameResponse pass(@PathVariable String roomCode) {
 		Actor actor = currentActor.requireActor();
 		return GameResponse.from(passTurnUseCase.pass(
-				new PassTurnCommand(roomCode.trim().toUpperCase(Locale.ROOT), actor)));
+				new PassTurnCommand(roomCode.trim().toLowerCase(Locale.ROOT), actor)));
 	}
 
 	@PostMapping("/challenge")
@@ -111,14 +111,14 @@ public class GameController {
 	public GameResponse challenge(@PathVariable String roomCode) {
 		Actor actor = currentActor.requireActor();
 		return GameResponse.from(challengeUseCase.challenge(
-				new ChallengeCommand(roomCode.trim().toUpperCase(Locale.ROOT), actor)));
+				new ChallengeCommand(roomCode.trim().toLowerCase(Locale.ROOT), actor)));
 	}
 
 	@GetMapping
 	@PreAuthorize("@roomSecurity.canGetRoom(#roomCode)")
 	public GameResponse get(@PathVariable String roomCode) {
 		Actor actor = currentActor.requireActor();
-		return GameResponse.from(getGameUseCase.getForMember(roomCode.trim().toUpperCase(), actor));
+		return GameResponse.from(getGameUseCase.getForMember(roomCode.trim().toLowerCase(Locale.ROOT), actor));
 	}
 
 	private static Rank parseRank(String value) {

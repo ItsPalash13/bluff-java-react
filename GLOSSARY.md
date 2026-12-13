@@ -21,7 +21,7 @@ A lobby space people enter before or during a game, identified by a **Room code*
 _Avoid_: Lobby (UI term), table
 
 **Room code**:
-The public identifier of a **Room** used for display and joining context.
+The public identifier of a **Room** used for display, join, and the client URL (`/{code}`). Six characters from lowercase letters and digits.
 _Avoid_: Room name, title
 
 **Permission**:

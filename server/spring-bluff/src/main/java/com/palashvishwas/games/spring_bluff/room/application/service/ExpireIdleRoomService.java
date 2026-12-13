@@ -47,7 +47,7 @@ public class ExpireIdleRoomService implements ExpireIdleRoomUseCase {
 		if (roomCode == null || roomCode.isBlank()) {
 			return;
 		}
-		String code = roomCode.trim().toUpperCase();
+		String code = roomCode.trim().toLowerCase(java.util.Locale.ROOT);
 		Room room = roomRepository.findByCode(code).orElse(null);
 		if (room == null || room.getStatus() != RoomStatus.OPEN) {
 			idleTtl.cancel(code);

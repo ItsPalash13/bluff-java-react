@@ -47,7 +47,7 @@ public class FeedController {
 			@RequestBody FeedItemRequest request) {
 		Actor actor = currentActor.requireActor();
 		Long roomId = roomCodeResolver.requireRoomId(roomCode);
-		String code = roomCode.trim().toUpperCase();
+		String code = roomCode.trim().toLowerCase(java.util.Locale.ROOT);
 		String text = request == null ? null : request.getText();
 		return FeedItemResponse.from(
 				postUserFeedItemUseCase.send(new PostUserFeedItemCommand(roomId, code, actor, text)));

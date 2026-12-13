@@ -39,7 +39,7 @@ public class FeedStompController {
 			Principal principal) {
 		Actor actor = requireActor(principal);
 		Long roomId = roomCodeResolver.requireRoomId(roomCode);
-		String code = roomCode.trim().toUpperCase();
+		String code = roomCode.trim().toLowerCase(java.util.Locale.ROOT);
 		String text = request == null ? null : request.getText();
 		postUserFeedItemUseCase.send(new PostUserFeedItemCommand(roomId, code, actor, text));
 	}

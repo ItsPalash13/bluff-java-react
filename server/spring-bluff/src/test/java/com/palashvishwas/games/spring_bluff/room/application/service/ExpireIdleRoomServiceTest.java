@@ -63,9 +63,9 @@ class ExpireIdleRoomServiceTest {
 		UserActor admin = UserActor.of(1L);
 		Room room = Room.restore(
 				10L, "ABCDEF", "ABCDEF", admin, false, RoomStatus.OPEN, Instant.now(), Instant.now());
-		when(roomRepository.findByCode("ABCDEF")).thenReturn(Optional.of(room));
+		when(roomRepository.findByCode("abcdef")).thenReturn(Optional.of(room));
 		when(roomRepository.findById(10L)).thenReturn(Optional.of(room));
-		when(idleTtl.matchesGeneration("ABCDEF", 3L)).thenReturn(true);
+		when(idleTtl.matchesGeneration("abcdef", 3L)).thenReturn(true);
 		when(roomState.bumpRevision(10L)).thenReturn(9L);
 		AtomicReference<Room> saved = new AtomicReference<>();
 		when(roomRepository.save(any(Room.class))).thenAnswer(inv -> {
@@ -76,7 +76,7 @@ class ExpireIdleRoomServiceTest {
 		service.expire("abcdef", 3L);
 
 		verify(roomMemberRepository).deleteByRoomId(10L);
-		verify(idleTtl).cancel("ABCDEF");
+		verify(idleTtl).cancel("abcdef");
 		ArgumentCaptor<RoomRealtimeEvent> event = ArgumentCaptor.forClass(RoomRealtimeEvent.class);
 		verify(eventPublisher).publish(event.capture());
 		assertThat(event.getValue().type()).isEqualTo(RoomRealtimeEvent.ROOM_CLOSED);
@@ -88,10 +88,10 @@ class ExpireIdleRoomServiceTest {
 		UserActor admin = UserActor.of(1L);
 		Room room = Room.restore(
 				10L, "ABCDEF", "ABCDEF", admin, false, RoomStatus.OPEN, Instant.now(), Instant.now());
-		when(roomRepository.findByCode("ABCDEF")).thenReturn(Optional.of(room));
-		when(idleTtl.matchesGeneration("ABCDEF", 1L)).thenReturn(false);
+		when(roomRepository.findByCode("abcdef")).thenReturn(Optional.of(room));
+		when(idleTtl.matchesGeneration("abcdef", 1L)).thenReturn(false);
 
-		service.expire("ABCDEF", 1L);
+		service.expire("abcdef", 1L);
 
 		verify(roomMemberRepository, never()).deleteByRoomId(any());
 		verify(eventPublisher, never()).publish(any());
@@ -99,11 +99,11 @@ class ExpireIdleRoomServiceTest {
 
 	@Test
 	void expireCancelsWhenRoomAlreadyGone() {
-		when(roomRepository.findByCode("GONE")).thenReturn(Optional.empty());
+		when(roomRepository.findByCode("gone")).thenReturn(Optional.empty());
 
 		service.expire("GONE", 1L);
 
-		verify(idleTtl).cancel(eq("GONE"));
+		verify(idleTtl).cancel(eq("gone"));
 		verify(eventPublisher, never()).publish(any());
 	}
 }

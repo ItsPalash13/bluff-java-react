@@ -37,20 +37,20 @@ class ScheduledRoomIdleTtlTest {
 		ttl = new ScheduledRoomIdleTtl(expireIdleRoom, Duration.ofMillis(50));
 		ttl.touch("AbCdEf");
 
-		assertThat(ttl.matchesGeneration("ABCDEF", 1L)).isTrue();
-		verify(expireIdleRoom, timeout(500)).expire(eq("ABCDEF"), eq(1L));
+		assertThat(ttl.matchesGeneration("abcdef", 1L)).isTrue();
+		verify(expireIdleRoom, timeout(500)).expire(eq("abcdef"), eq(1L));
 	}
 
 	@Test
 	void retouchBumpsGenerationAndFiresOnlyLatest() throws Exception {
 		ttl = new ScheduledRoomIdleTtl(expireIdleRoom, Duration.ofMillis(80));
-		ttl.touch("ROOM01");
+		ttl.touch("room01");
 		Thread.sleep(30);
 		ttl.touch("ROOM01");
 
-		assertThat(ttl.matchesGeneration("ROOM01", 1L)).isFalse();
-		assertThat(ttl.matchesGeneration("ROOM01", 2L)).isTrue();
-		verify(expireIdleRoom, timeout(500)).expire(eq("ROOM01"), eq(2L));
+		assertThat(ttl.matchesGeneration("room01", 1L)).isFalse();
+		assertThat(ttl.matchesGeneration("room01", 2L)).isTrue();
+		verify(expireIdleRoom, timeout(500)).expire(eq("room01"), eq(2L));
 		verifyNoMoreInteractions(expireIdleRoom);
 	}
 
@@ -58,7 +58,7 @@ class ScheduledRoomIdleTtlTest {
 	void cancelStopsExpiry() throws Exception {
 		ttl = new ScheduledRoomIdleTtl(expireIdleRoom, Duration.ofMillis(40));
 		ttl.touch("STOPME");
-		ttl.cancel("STOPME");
+		ttl.cancel("stopme");
 		Thread.sleep(100);
 		verifyNoInteractions(expireIdleRoom);
 	}

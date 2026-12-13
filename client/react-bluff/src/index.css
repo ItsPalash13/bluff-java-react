@@ -98,23 +98,39 @@ body {
   gap: 2px;
 }
 
-.chat-message__meta {
+.chat-message__line {
+  margin: 0;
   display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  color: #6b6358;
-  font-size: 0.75rem;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35em 0.5em;
+  font-size: 0.92rem;
+  word-break: break-word;
 }
 
 .chat-message__author {
+  font-weight: 700;
+  color: #8a6a2f;
+  flex-shrink: 0;
+}
+
+.chat-message__author::after {
+  content: ':';
   font-weight: 700;
   color: #8a6a2f;
 }
 
 .chat-message__text {
   margin: 0;
-  font-size: 0.92rem;
-  word-break: break-word;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.chat-message__line time {
+  margin-left: auto;
+  flex-shrink: 0;
+  color: #6b6358;
+  font-size: 0.75rem;
 }
 
 .chat-message--system .chat-message__system {

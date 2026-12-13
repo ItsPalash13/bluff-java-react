@@ -33,6 +33,6 @@ public class RoomCodeResolver {
 		if (roomCode == null || roomCode.isBlank()) {
 			return Optional.empty();
 		}
-		return roomRepository.findByCode(roomCode.trim().toUpperCase(Locale.ROOT));
+		return roomRepository.findByCode(roomCode.trim().toLowerCase(Locale.ROOT));
 	}
 }

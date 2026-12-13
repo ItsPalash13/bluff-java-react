@@ -80,7 +80,7 @@ public class RoomSubscriptionInterceptor implements ChannelInterceptor {
 		if (destination == null || !destination.startsWith("/topic/rooms/")) {
 			return;
 		}
-		String roomCode = destination.substring("/topic/rooms/".length()).trim().toUpperCase();
+		String roomCode = destination.substring("/topic/rooms/".length()).trim().toLowerCase(java.util.Locale.ROOT);
 		authorizeRoomMember(accessor, roomCode, true);
 	}
 
@@ -95,7 +95,7 @@ public class RoomSubscriptionInterceptor implements ChannelInterceptor {
 		}
 		String rest = destination.substring("/app/rooms/".length());
 		int slash = rest.indexOf('/');
-		String roomCode = (slash < 0 ? rest : rest.substring(0, slash)).trim().toUpperCase();
+		String roomCode = (slash < 0 ? rest : rest.substring(0, slash)).trim().toLowerCase(java.util.Locale.ROOT);
 		if (roomCode.isBlank() || roomCode.contains("/")) {
 			throw new ForbiddenException("Invalid room destination");
 		}
