@@ -9,7 +9,7 @@ import com.palashvishwas.games.spring_bluff.game.application.result.GameRealtime
 
 /**
  * Outbound: app {@link GameRealtimeEvent} → STOMP MESSAGE on the room topic
- * (same topic as room and chat events; clients tell them apart by {@code type}).
+ * (same topic as room and feed events; clients tell them apart by {@code type}).
  * Public state only: hands are never broadcast.
  */
 @Component

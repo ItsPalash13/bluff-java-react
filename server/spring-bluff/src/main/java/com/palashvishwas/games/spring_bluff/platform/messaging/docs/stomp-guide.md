@@ -1,9 +1,9 @@
 # STOMP / WebSocket guide — terms, roles, diagrams
 
-Teaching map for how realtime works in **spring-bluff** (room + chat).  
+Teaching map for how realtime works in **spring-bluff** (room + feed).  
 Companion detail for room wiring: [room/docs/websocket.md](../../../room/docs/websocket.md).  
 Drops, heartbeats, grace, reconnect: [fault-tolerant-websockets.md](./fault-tolerant-websockets.md).  
-Chat adapters: [chat/docs/adapters.md](../../../chat/docs/adapters.md).
+Feed adapters: [feed/docs/adapters.md](../../../feed/docs/adapters.md).
 
 ---
 
@@ -17,12 +17,12 @@ Configured in `platform.messaging.WebSocketConfig`:
 | **`/topic`** | SimpleBroker | Client **subscriptions** + server **broadcasts** |
 
 ```text
-Client SEND    /app/rooms/{code}/chat     →  ChatStompController
+Client SEND    /app/rooms/{code}/feed     →  FeedStompController
 Client SUBSCRIBE /topic/rooms/{code}      →  broker + presence
 Server convertAndSend /topic/rooms/{code} →  all subscribers get MESSAGE
 ```
 
-Spring strips `/app` when matching `@MessageMapping("/rooms/{roomCode}/chat")`.
+Spring strips `/app` when matching `@MessageMapping("/rooms/{roomCode}/feed")`.
 
 ---
 
@@ -87,13 +87,13 @@ Used here: **`RoomSubscriptionInterceptor.preSend`** only.
 | **`postReceive`** | After message retrieved |
 | **`afterReceiveCompletion`** | Cleanup |
 
-**Not used** on the normal STOMP client-inbound path for chat/room. Those frames use the **send-into-channel** hooks above.
+**Not used** on the normal STOMP client-inbound path for feed/room. Those frames use the **send-into-channel** hooks above.
 
 ```text
 Inbound STOMP (real path):
   frame → preSend → channel → postSend → handlers
 
-Pollable receive (not our chat path):
+Pollable receive (not our feed path):
   preReceive → receive() → postReceive
 ```
 
@@ -104,11 +104,11 @@ Pollable receive (not our chat path):
 | Role | Deals with | Hexagonal | Example in this repo |
 |---|---|---|---|
 | **Interceptor** | Inbound **STOMP frames** (gate) | **in** | `RoomSubscriptionInterceptor` |
-| **Controller** | Client **commands** (HTTP or SEND `/app`) | **in** | `ChatStompController`, `ChatController`, `RoomController` |
+| **Controller** | Client **commands** (HTTP or SEND `/app`) | **in** | `FeedStompController`, `FeedController`, `RoomController` |
 | **Session event listener** | Spring **session lifecycle** events | **in** | `RoomSessionSubscribeListener`, `RoomSessionDisconnectListener` |
-| **Application service** | Use case / domain rules | application | `SendChatMessageService`, `RoomPresenceService` |
-| **Port event publisher** | App announces “something happened” (in-process) | **out** | `SpringChatEventPublisher`, `SpringRoomEventPublisher` |
-| **STOMP / topic broadcaster** | App event → `/topic` MESSAGE | **out** | `ChatStompEventPublisher`, `RoomStompEventPublisher` |
+| **Application service** | Use case / domain rules | application | `PostUserFeedItemService`, `RoomPresenceService` |
+| **Port event publisher** | App announces “something happened” (in-process) | **out** | `SpringFeedEventPublisher`, `SpringRoomEventPublisher` |
+| **STOMP / topic broadcaster** | App event → `/topic` MESSAGE | **out** | `FeedStompEventPublisher`, `RoomStompEventPublisher` |
 
 ### Official Spring names (for renaming / reading docs)
 
@@ -131,7 +131,7 @@ Those frames manage the **session and broker subscriptions**, not “run this us
 
 | Intent | Mechanism |
 |---|---|
-| Business command (chat) | `@MessageMapping` / HTTP |
+| Business command (feed) | `@MessageMapping` / HTTP |
 | Open session / subscribe to topic / leave wire | Interceptor + session event listeners |
 
 `@SubscribeMapping` exists for some `/app` subscribe reply cases; it is **not** how `/topic/rooms/{code}` presence works here.
@@ -145,14 +145,14 @@ Those frames manage the **session and broker subscriptions**, not “run this us
 | Who starts? | Outside (client / session) | Application (after use case) |
 | Adapter calls | Use case / presence port | Broker, DB, … |
 
-- `ChatStompController` — **in** (client SEND).  
+- `FeedStompController` — **in** (client SEND).  
 - `RoomSessionSubscribeListener` — **in** (session event → `attach`).  
-- `ChatStompEventPublisher` — **out** (even though it uses `@EventListener`): it listens to an **app** event, then talks to the **outside** (topic).  
+- `FeedStompEventPublisher` — **out** (even though it uses `@EventListener`): it listens to an **app** event, then talks to the **outside** (topic).  
 - `@EventListener` ≠ inbound. It only means “react when this event type is published.”
 
 ---
 
-## 8. Two outbound hops (chat / room)
+## 8. Two outbound hops (feed / room)
 
 ```text
 Use case
@@ -161,39 +161,39 @@ Use case
   → *StompEventPublisher      // @EventListener → convertAndSend(/topic/...)
 ```
 
-| Hop | Chat | Room |
+| Hop | Feed | Room |
 |---|---|---|
-| 1 | `SpringChatEventPublisher` | `SpringRoomEventPublisher` |
-| 2 | `ChatStompEventPublisher` | `RoomStompEventPublisher` |
+| 1 | `SpringFeedEventPublisher` | `SpringRoomEventPublisher` |
+| 2 | `FeedStompEventPublisher` | `RoomStompEventPublisher` |
 
 Use case stays free of `SimpMessagingTemplate`. The second class is the STOMP adapter.
 
 ---
 
-## 9. Diagram — chat SEND (real path)
+## 9. Diagram — feed SEND (real path)
 
 ```mermaid
 sequenceDiagram
   participant Browser
   participant Inbound as clientInboundChannel
   participant IX as RoomSubscriptionInterceptor
-  participant Ctrl as ChatStompController
-  participant Svc as SendChatMessageService
-  participant Hop1 as SpringChatEventPublisher
-  participant Hop2 as ChatStompEventPublisher
+  participant Ctrl as FeedStompController
+  participant Svc as PostUserFeedItemService
+  participant Hop1 as SpringFeedEventPublisher
+  participant Hop2 as FeedStompEventPublisher
   participant Broker as SimpleBroker /topic
   participant Outbound as clientOutboundChannel
 
-  Browser->>Inbound: SEND /app/rooms/ABCD/chat
+  Browser->>Inbound: SEND /app/rooms/ABCD/feed
   Inbound->>IX: preSend
   IX->>IX: member check
   IX-->>Inbound: allow
   Inbound->>Ctrl: @MessageMapping
-  Ctrl->>Svc: SendChatMessageCommand
-  Svc->>Hop1: ChatEventPublisher.publish
-  Hop1->>Hop2: ChatRealtimeEvent (app event)
+  Ctrl->>Svc: PostUserFeedItemCommand
+  Svc->>Hop1: FeedEventPublisher.publish
+  Hop1->>Hop2: FeedRealtimeEvent (app event)
   Hop2->>Broker: convertAndSend /topic/rooms/ABCD
-  Broker->>Outbound: MESSAGE CHAT_MESSAGE_ADDED
+  Broker->>Outbound: MESSAGE FEED_ITEM_ADDED
   Outbound->>Browser: deliver
 ```
 
@@ -237,14 +237,14 @@ flowchart TB
 
   subgraph inbound["adapter/in"]
     IX[RoomSubscriptionInterceptor]
-    HTTP[RoomController / ChatController]
-    WSCtrl[ChatStompController]
+    HTTP[RoomController / FeedController]
+    WSCtrl[FeedStompController]
     SubL[RoomSessionSubscribeListener]
     DisL[RoomSessionDisconnectListener]
   end
 
   subgraph app["application"]
-    ChatUC[SendChatMessageService]
+    FeedUC[PostUserFeedItemService]
     RoomUC[Join / Leave / Presence / …]
   end
 
@@ -263,9 +263,9 @@ flowchart TB
   SubL --> RoomUC
   DisL --> RoomUC
   HTTP --> RoomUC
-  HTTP --> ChatUC
-  WSCtrl --> ChatUC
-  ChatUC --> SpringPub
+  HTTP --> FeedUC
+  WSCtrl --> FeedUC
+  FeedUC --> SpringPub
   RoomUC --> SpringPub
   SpringPub -->|app event| StompPub
   StompPub -->|/topic/rooms/code| WSConfig
@@ -290,7 +290,7 @@ flowchart TB
 | **Spring*EventPublisher** | Port → in-process app event |
 | **\*StompEventPublisher** | App event → STOMP topic (outbound) |
 | **preSend / postSend** | Before/after message enters a channel |
-| **preReceive / postReceive** | Pollable pull path — not used for our STOMP inbound chat |
+| **preReceive / postReceive** | Pollable pull path — not used for our STOMP inbound feed |
 
 ---
 

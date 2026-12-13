@@ -178,13 +178,13 @@ Application code never depends on `SimpMessagingTemplate`. The Spring event hop 
 | `ROOM_CLOSED` | `MemberRemovalService` | Last member gone; room deleted |
 | `ROOM_SNAPSHOT` | (available on event API) | Full resync payload if used |
 
-Same topic also carries **chat** fan-out (sibling module, not room membership):
+Same topic also carries **feed** fan-out (sibling module, not room membership):
 
 | `type` | Producer | Meaning |
 |---|---|---|
-| `CHAT_MESSAGE_ADDED` | `SendChatMessageService` → `ChatStompEventPublisher` | Ephemeral chat; inbound via STOMP SEND `/app/rooms/{code}/chat` (or HTTP POST); see `chat/docs/adapters.md` |
+| `FEED_ITEM_ADDED` | `PostUserFeedItemService` → `FeedStompEventPublisher` | Ephemeral feed; inbound via STOMP SEND `/app/rooms/{code}/feed` (or HTTP POST); see `feed/docs/adapters.md` |
 
-Client also HTTP-resyncs via `GET /api/rooms/{code}` after subscribe (room state only — chat is session-local).
+Client also HTTP-resyncs via `GET /api/rooms/{code}` after subscribe (room state only — feed is session-local).
 
 ---
 

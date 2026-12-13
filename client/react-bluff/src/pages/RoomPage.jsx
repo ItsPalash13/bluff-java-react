@@ -41,7 +41,7 @@ export default function RoomPage() {
   const [pending, setPending] = useState(false)
   const [loading, setLoading] = useState(!location.state?.room)
   const [toasts, setToasts] = useState([])
-  const [chatMessages, setChatMessages] = useState([])
+  const [feedItems, setFeedItems] = useState([])
   const [game, setGame] = useState(null)
   const [hand, setHand] = useState([])
   const revisionRef = useRef(room?.revision ?? 0)
@@ -77,7 +77,7 @@ export default function RoomPage() {
   }, [me])
 
   useEffect(() => {
-    setChatMessages([])
+    setFeedItems([])
     setGame(null)
     setHand([])
   }, [roomCode])
@@ -90,11 +90,11 @@ export default function RoomPage() {
     }, 4000)
   }
 
-  const appendChatMessage = useCallback((message) => {
+  const appendFeedItem = useCallback((message) => {
     if (!message?.id) {
       return
     }
-    setChatMessages((prev) => {
+    setFeedItems((prev) => {
       if (prev.some((item) => item.id === message.id)) {
         return prev
       }
@@ -137,8 +137,8 @@ export default function RoomPage() {
       }
 
       switch (event.type) {
-        case 'CHAT_MESSAGE_ADDED':
-          appendChatMessage({
+        case 'FEED_ITEM_ADDED':
+          appendFeedItem({
             id: event.messageId,
             roomCode: event.roomCode,
             kind: event.kind || 'user',
@@ -149,8 +149,8 @@ export default function RoomPage() {
             createdAt: event.createdAt,
           })
           break
-        case 'CHAT_SYSTEM_MESSAGE':
-          appendChatMessage({
+        case 'FEED_SYSTEM_ITEM':
+          appendFeedItem({
             id: event.messageId,
             roomCode: event.roomCode,
             kind: 'system',
@@ -167,7 +167,7 @@ export default function RoomPage() {
         case 'MEMBER_DISCONNECTED':
         case 'MEMBER_RECONNECTED':
         case 'ADMIN_CHANGED':
-          // Notices arrive as CHAT_SYSTEM_MESSAGE from the server.
+          // Notices arrive as FEED_SYSTEM_ITEM from the server.
           mergeEventRoom(event.room)
           break
         case 'MEMBER_LEFT': {
@@ -233,7 +233,7 @@ export default function RoomPage() {
           mergeEventRoom(event.room)
       }
     },
-    [appendChatMessage, applyRoom, navigate, refreshGame, roomCode],
+    [appendFeedItem, applyRoom, navigate, refreshGame, roomCode],
   )
 
   useEffect(() => {
@@ -430,7 +430,7 @@ export default function RoomPage() {
     setRoom(null)
     setGame(null)
     setHand([])
-    setChatMessages([])
+    setFeedItems([])
     setError('Connection unstable — rejoin the room when ready.')
     // Stay on /rooms/:code so the join gate shows (not lobby home).
     navigate(`/rooms/${roomCode}`, { replace: true })
@@ -508,7 +508,7 @@ export default function RoomPage() {
         error={error}
         pending={pending}
         toasts={toasts}
-        chatMessages={chatMessages}
+        feedItems={feedItems}
         onLock={() => run(() => roomsApi.lockRoom(roomCode))}
         onUnlock={() => run(() => roomsApi.unlockRoom(roomCode))}
         onLeave={onLeave}
@@ -531,7 +531,7 @@ function RoomSession({
   error,
   pending,
   toasts,
-  chatMessages,
+  feedItems,
   onLock,
   onUnlock,
   onLeave,
@@ -542,7 +542,7 @@ function RoomSession({
   onPassTurn,
   onChallenge,
 }) {
-  const { status: socketStatus, fatal: socketFatal, sendChatMessage } = useRoomRealtime()
+  const { status: socketStatus, fatal: socketFatal, sendFeedItem } = useRoomRealtime()
   const isAdmin = Boolean(room.admin)
   const members = Array.isArray(room.members) ? room.members : []
   const players = seatedMembers(members)
@@ -562,36 +562,36 @@ function RoomSession({
     : null
   const isSpectator = myMembership?.role === 'SPECTATOR'
   const [draft, setDraft] = useState('')
-  const [chatError, setChatError] = useState('')
+  const [feedError, setFeedError] = useState('')
   const [sending, setSending] = useState(false)
   const [cardsPerPlayer, setCardsPerPlayer] = useState(MIN_CARDS_PER_PLAYER)
-  const chatLogRef = useRef(null)
+  const feedLogRef = useRef(null)
 
   useEffect(() => {
     setCardsPerPlayer((prev) => Math.min(Math.max(prev, MIN_CARDS_PER_PLAYER), cardsMax))
   }, [cardsMax])
 
   useEffect(() => {
-    const el = chatLogRef.current
+    const el = feedLogRef.current
     if (el) {
       el.scrollTop = el.scrollHeight
     }
-  }, [chatMessages])
+  }, [feedItems])
 
-  function submitChatMessage(event) {
+  function submitFeedItem(event) {
     event.preventDefault()
     const text = draft.trim()
     if (!text || sending) {
       return
     }
-    setChatError('')
+    setFeedError('')
     setSending(true)
     try {
-      // STOMP SEND; message appears via CHAT_MESSAGE_ADDED fan-out (incl. self).
-      sendChatMessage(text)
+      // STOMP SEND; message appears via FEED_ITEM_ADDED fan-out (incl. self).
+      sendFeedItem(text)
       setDraft('')
     } catch (err) {
-      setChatError(err.message || 'Could not send')
+      setFeedError(err.message || 'Could not send')
     } finally {
       setSending(false)
     }
@@ -756,19 +756,19 @@ function RoomSession({
           </div>
         </section>
 
-        <aside className="chat-panel" aria-label="Room chat">
+        <aside className="chat-panel" aria-label="Room feed">
           <div className="chat-panel__header">
-            <h2 className="section-title">Chat</h2>
-            <p className="chat-panel__hint">Live only — last 50, includes room notices</p>
+            <h2 className="section-title">Feed</h2>
+            <p className="chat-panel__hint">Live only — last 50, includes system notices</p>
           </div>
 
-          <ul className="chat-log" ref={chatLogRef}>
-            {chatMessages.length === 0 ? (
+          <ul className="chat-log" ref={feedLogRef}>
+            {feedItems.length === 0 ? (
               <li>
                 <p className="chat-log__empty">No messages yet.</p>
               </li>
             ) : (
-              chatMessages.map((message) => (
+              feedItems.map((message) => (
                 <li
                   key={message.id}
                   className={
@@ -779,7 +779,7 @@ function RoomSession({
                     <p className="chat-message__system">
                       <span>{message.text}</span>
                       <time dateTime={message.createdAt}>
-                        {formatChatTime(message.createdAt)}
+                        {formatFeedTime(message.createdAt)}
                       </time>
                     </p>
                   ) : (
@@ -789,7 +789,7 @@ function RoomSession({
                           {message.displayName || `${message.actorType}:${message.actorId}`}
                         </span>
                         <time dateTime={message.createdAt}>
-                          {formatChatTime(message.createdAt)}
+                          {formatFeedTime(message.createdAt)}
                         </time>
                       </div>
                       <p className="chat-message__text">{message.text}</p>
@@ -800,12 +800,12 @@ function RoomSession({
             )}
           </ul>
 
-          {chatError ? <p className="error">{chatError}</p> : null}
+          {feedError ? <p className="error">{feedError}</p> : null}
 
-          <form className="chat-form" onSubmit={submitChatMessage}>
+          <form className="chat-form" onSubmit={submitFeedItem}>
             <input
               type="text"
-              name="chat"
+              name="feed"
               maxLength={500}
               placeholder="Say something…"
               value={draft}
@@ -1150,7 +1150,7 @@ function formatSuit(suit) {
   return map[suit] || suit
 }
 
-function formatChatTime(value) {
+function formatFeedTime(value) {
   if (!value) {
     return ''
   }

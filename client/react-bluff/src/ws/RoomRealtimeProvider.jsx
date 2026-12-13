@@ -83,12 +83,12 @@ export default function RoomRealtimeProvider({
 		}
 	}, [roomCode])
 
-	function sendChatMessage(text) {
+	function sendFeedItem(text) {
 		const handle = socketRef.current
-		if (!handle?.sendChat) {
+		if (!handle?.sendFeed) {
 			throw new Error('Not connected')
 		}
-		handle.sendChat(text)
+		handle.sendFeed(text)
 	}
 
 	return (
@@ -97,7 +97,7 @@ export default function RoomRealtimeProvider({
 				status,
 				fatal,
 				roomCode: (roomCode || '').toUpperCase(),
-				sendChatMessage,
+				sendFeedItem,
 			}}
 		>
 			{children}

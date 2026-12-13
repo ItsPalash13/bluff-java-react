@@ -62,7 +62,7 @@ public class RoomSubscriptionInterceptor implements ChannelInterceptor {
 			// After we return, websoc5 (SimpleBroker in Spring) registers the subscription.
 			return message;
 		}
-		// SEND to /app/... (e.g. chat) — membership gate before @MessageMapping
+		// SEND to /app/... (e.g. feed) — membership gate before @MessageMapping
 		if (StompCommand.SEND.equals(accessor.getCommand())) {
 			authorizeSend(accessor);
 			return message;
@@ -85,8 +85,8 @@ public class RoomSubscriptionInterceptor implements ChannelInterceptor {
 	}
 
 	/**
-	 * Gate client SEND to room-scoped app destinations (chat today).
-	 * Example: {@code /app/rooms/{code}/chat}.
+	 * Gate client SEND to room-scoped app destinations (feed today).
+	 * Example: {@code /app/rooms/{code}/feed}.
 	 */
 	private void authorizeSend(StompHeaderAccessor accessor) {
 		String destination = accessor.getDestination();

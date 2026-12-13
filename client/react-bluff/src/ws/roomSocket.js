@@ -170,12 +170,12 @@ export function subscribeToRoom(roomCode, { onEvent, onStatus, onSubscribed, onF
 	client.activate()
 
 	return {
-		sendChat(text) {
+		sendFeed(text) {
 			if (closed || !client.connected) {
 				throw new Error('Not connected')
 			}
 			client.publish({
-				destination: `/app/rooms/${code}/chat`,
+				destination: `/app/rooms/${code}/feed`,
 				body: JSON.stringify({ text }),
 				headers: { 'content-type': 'application/json' },
 			})

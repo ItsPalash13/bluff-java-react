@@ -70,5 +70,9 @@ When the **Lead** opens a new round holding at most four cards of one **Rank**, 
 _Avoid_: Auto-play, force win
 
 **Room idle TTL**:
-How long a **Room** may sit without meaningful activity (join, leave, lock, chat, game) before the system closes it.
+How long a **Room** may sit without meaningful activity (join, leave, lock, feed, game) before the system closes it.
 _Avoid_: Game turn timeout (different clock)
+
+**Room feed**:
+Ordered live items for a **Room**: user messages and system notices. The client decides how to render them (chat panel, log, toasts).
+_Avoid_: Chat (UI label only), notifications (implies one-way alerts)

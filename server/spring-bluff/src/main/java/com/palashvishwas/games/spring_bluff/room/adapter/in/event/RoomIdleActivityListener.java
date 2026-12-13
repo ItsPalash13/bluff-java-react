@@ -3,7 +3,7 @@ package com.palashvishwas.games.spring_bluff.room.adapter.in.event;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
-import com.palashvishwas.games.spring_bluff.chat.application.result.ChatRealtimeEvent;
+import com.palashvishwas.games.spring_bluff.feed.application.result.FeedRealtimeEvent;
 import com.palashvishwas.games.spring_bluff.game.application.result.GameRealtimeEvent;
 import com.palashvishwas.games.spring_bluff.room.application.port.out.RoomIdleTtlPort;
 import com.palashvishwas.games.spring_bluff.room.application.result.RoomRealtimeEvent;
@@ -43,12 +43,12 @@ public class RoomIdleActivityListener {
 	}
 
 	@EventListener
-	public void onChatEvent(ChatRealtimeEvent event) {
+	public void onFeedEvent(FeedRealtimeEvent event) {
 		if (event == null || event.roomCode() == null) {
 			return;
 		}
-		// User chat only — system lines already follow room/game events.
-		if (ChatRealtimeEvent.CHAT_MESSAGE_ADDED.equals(event.type())) {
+		// User feed items only — system lines already follow room/game events.
+		if (FeedRealtimeEvent.FEED_ITEM_ADDED.equals(event.type())) {
 			idleTtl.touch(event.roomCode());
 		}
 	}
