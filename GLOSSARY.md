@@ -68,3 +68,7 @@ _Avoid_: Abort (for a normal finish), finished room
 **Lead shortcut**:
 When the **Lead** opens a new round holding at most four cards of one **Rank**, they become a **Winner** without playing.
 _Avoid_: Auto-play, force win
+
+**Room idle TTL**:
+How long a **Room** may sit without meaningful activity (join, leave, lock, chat, game) before the system closes it.
+_Avoid_: Game turn timeout (different clock)

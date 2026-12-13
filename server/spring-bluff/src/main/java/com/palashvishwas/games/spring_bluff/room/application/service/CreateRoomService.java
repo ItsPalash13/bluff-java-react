@@ -6,6 +6,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.palashvishwas.games.spring_bluff.auth.authorization.domain.PermissionCodes;
 import com.palashvishwas.games.spring_bluff.room.application.command.CreateRoomCommand;
 import com.palashvishwas.games.spring_bluff.room.application.port.in.CreateRoomUseCase;
+import com.palashvishwas.games.spring_bluff.room.application.port.out.RoomIdleTtlPort;
 import com.palashvishwas.games.spring_bluff.room.application.port.out.RoomMemberRepository;
 import com.palashvishwas.games.spring_bluff.room.application.port.out.RoomRepository;
 import com.palashvishwas.games.spring_bluff.room.application.port.out.RoomStatePort;
@@ -22,18 +23,21 @@ public class CreateRoomService implements CreateRoomUseCase {
 	private final RoomMemberRepository roomMemberRepository;
 	private final RoomCodeGenerator roomCodeGenerator;
 	private final RoomStatePort roomState;
+	private final RoomIdleTtlPort idleTtl;
 
 	public CreateRoomService(
 			RoomPermissionService roomPermissionService,
 			RoomRepository roomRepository,
 			RoomMemberRepository roomMemberRepository,
 			RoomCodeGenerator roomCodeGenerator,
-			RoomStatePort roomState) {
+			RoomStatePort roomState,
+			RoomIdleTtlPort idleTtl) {
 		this.roomPermissionService = roomPermissionService;
 		this.roomRepository = roomRepository;
 		this.roomMemberRepository = roomMemberRepository;
 		this.roomCodeGenerator = roomCodeGenerator;
 		this.roomState = roomState;
+		this.idleTtl = idleTtl;
 	}
 
 	@Override
@@ -49,6 +53,7 @@ public class CreateRoomService implements CreateRoomUseCase {
 				RoomMemberRole.ROOM_ADMIN,
 				command.displayName()));
 		roomState.bumpRevision(saved.getId());
+		idleTtl.touch(saved.getCode());
 		return RoomView.from(roomState.detailView(saved.getId()));
 	}
 

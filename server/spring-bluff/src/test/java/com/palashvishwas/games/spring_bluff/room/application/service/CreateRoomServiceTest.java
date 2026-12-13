@@ -21,6 +21,7 @@ import com.palashvishwas.games.spring_bluff.identity.actor.domain.UserActor;
 import com.palashvishwas.games.spring_bluff.auth.authorization.domain.PermissionCodes;
 import com.palashvishwas.games.spring_bluff.platform.exception.ForbiddenException;
 import com.palashvishwas.games.spring_bluff.room.application.command.CreateRoomCommand;
+import com.palashvishwas.games.spring_bluff.room.application.port.out.RoomIdleTtlPort;
 import com.palashvishwas.games.spring_bluff.room.application.port.out.RoomMemberRepository;
 import com.palashvishwas.games.spring_bluff.room.application.port.out.RoomRepository;
 import com.palashvishwas.games.spring_bluff.room.application.port.out.RoomStatePort;
@@ -49,6 +50,9 @@ class CreateRoomServiceTest {
 
 	@Mock
 	private RoomStatePort roomState;
+
+	@Mock
+	private RoomIdleTtlPort idleTtl;
 
 	@InjectMocks
 	private CreateRoomService service;
@@ -90,6 +94,7 @@ class CreateRoomServiceTest {
 		assertThat(memberCaptor.getValue().getRole()).isEqualTo(RoomMemberRole.ROOM_ADMIN);
 		assertThat(memberCaptor.getValue().getActor()).isEqualTo(actor);
 		assertThat(memberCaptor.getValue().getRoomId()).isEqualTo(10L);
+		verify(idleTtl).touch("ABCDEF");
 	}
 
 	@Test
