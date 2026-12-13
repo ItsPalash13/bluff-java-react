@@ -85,6 +85,13 @@ public final class Round {
 		return state.afterPass(this, actor, seatOrder, turnTimeout, now);
 	}
 
+	/**
+	 * Challenge the last play. Anyone except the last player; {@code Game} applies pile → hand.
+	 */
+	public ChallengeResolution challenge(Actor challenger) {
+		return state.resolveChallenge(this, challenger);
+	}
+
 	public boolean isActionDeadlinePassed(Instant now) {
 		return actionDeadlineAt != null && now != null && !now.isBefore(actionDeadlineAt);
 	}

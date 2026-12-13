@@ -13,14 +13,17 @@ import org.springframework.stereotype.Service;
 
 import com.palashvishwas.games.spring_bluff.auth.authorization.domain.PermissionCodes;
 import com.palashvishwas.games.spring_bluff.cards.domain.service.DeckDomainService;
+import com.palashvishwas.games.spring_bluff.game.application.command.ChallengeCommand;
 import com.palashvishwas.games.spring_bluff.game.application.command.PassTurnCommand;
 import com.palashvishwas.games.spring_bluff.game.application.command.PlayCardsCommand;
 import com.palashvishwas.games.spring_bluff.game.application.command.StartGameCommand;
+import com.palashvishwas.games.spring_bluff.game.application.port.in.ChallengeUseCase;
 import com.palashvishwas.games.spring_bluff.game.application.port.in.GameMembershipUseCase;
 import com.palashvishwas.games.spring_bluff.game.application.port.in.HandleTurnTimeoutUseCase;
 import com.palashvishwas.games.spring_bluff.game.application.port.in.PassTurnUseCase;
 import com.palashvishwas.games.spring_bluff.game.application.port.in.PlayCardsUseCase;
 import com.palashvishwas.games.spring_bluff.game.application.port.in.StartGameUseCase;
+import com.palashvishwas.games.spring_bluff.game.domain.model.ChallengeResolution;
 import com.palashvishwas.games.spring_bluff.game.application.port.out.GameEventPublisher;
 import com.palashvishwas.games.spring_bluff.game.application.port.out.GameRepository;
 import com.palashvishwas.games.spring_bluff.game.application.port.out.GameTurnTimerPort;
@@ -51,6 +54,7 @@ public class GameLifecycleService
 		implements StartGameUseCase,
 				PlayCardsUseCase,
 				PassTurnUseCase,
+				ChallengeUseCase,
 				GameMembershipUseCase,
 				HandleTurnTimeoutUseCase {
 
@@ -174,6 +178,36 @@ public class GameLifecycleService
 					GameSnapshot.from(after),
 					command.actor(),
 					flushed ? "PASS_CIRCLE" : null));
+			return GameView.of(after, command.actor());
+		});
+		for (GameRealtimeEvent event : events) {
+			eventPublisher.publish(event);
+		}
+		return view;
+	}
+
+	@Override
+	public GameView challenge(ChallengeCommand command) {
+		String roomCode = normalize(command.roomCode());
+		List<GameRealtimeEvent> events = new java.util.ArrayList<>();
+		GameView view = withGameLock(roomCode, () -> {
+			Game before = gameRepository.findByRoomCode(roomCode)
+					.orElseThrow(() -> new NotFoundException("No game in this room"));
+			if (!before.isInProgress()) {
+				throw new ConflictException("Game is not in progress");
+			}
+			if (!before.hasPlayer(command.actor())) {
+				throw new ConflictException("Not a player in this game");
+			}
+			ChallengeResolution resolution = before.getCurrentRound().challenge(command.actor());
+			Game after = before.challenge(command.actor(), Instant.now());
+			gameRepository.save(after);
+			turnTimer.sync(after);
+			events.add(GameRealtimeEvent.of(
+					GameRealtimeEvent.GAME_CHALLENGED,
+					GameSnapshot.from(after),
+					command.actor(),
+					resolution.bluffCaught() ? "BLUFF_CAUGHT" : "HONEST"));
 			return GameView.of(after, command.actor());
 		});
 		for (GameRealtimeEvent event : events) {

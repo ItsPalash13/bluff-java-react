@@ -20,6 +20,7 @@ public record GameStateResponse(
 		String declaredRank,
 		int pileCardCount,
 		int lastPlayCardCount,
+		ActorResponse lastPlayActor,
 		/** ISO-8601 UTC deadline; clients tick countdown locally from this. */
 		@JsonFormat(shape = JsonFormat.Shape.STRING)
 		Instant actionDeadlineAt,
@@ -40,6 +41,7 @@ public record GameStateResponse(
 				snapshot.declaredRank() == null ? null : snapshot.declaredRank().name(),
 				snapshot.pileCardCount(),
 				snapshot.lastPlayCardCount(),
+				ActorResponse.from(snapshot.lastPlayActor()),
 				snapshot.actionDeadlineAt(),
 				snapshot.players().stream().map(PlayerResponse::from).toList(),
 				snapshot.outOfPlayCount());

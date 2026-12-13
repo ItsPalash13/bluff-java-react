@@ -187,6 +187,38 @@ public final class Game {
 	}
 
 	/**
+	 * Challenge the last play. Pile goes to the loser of the challenge; winner of the call leads.
+	 * Caught bluff → pile to last player, challenger leads; honest → pile to challenger, last player leads.
+	 */
+	public Game challenge(Actor challenger, Instant now) {
+		if (!isInProgress()) {
+			throw new ConflictException("Game is not in progress");
+		}
+		if (challenger == null || now == null) {
+			throw new ValidationException("Challenger and time are required");
+		}
+		if (!hasPlayer(challenger)) {
+			throw new ConflictException("Not a player in this game");
+		}
+		ChallengeResolution resolution = currentRound.challenge(challenger);
+		List<Card> pileCards = cardsInPile(resolution.pile());
+		List<Player> nextPlayers = players.stream()
+				.map(player -> player.actor().equals(resolution.pileReceiver())
+						? player.withHand(player.hand().plus(pileCards))
+						: player)
+				.toList();
+		Round nextRound = Round.newRound(resolution.newLead(), now.plus(settings.turnTimeout()));
+		return copy(
+				id,
+				state,
+				nextPlayers,
+				outOfPlay,
+				nextRound,
+				resolution.pile(),
+				revision + 1);
+	}
+
+	/**
 	 * Deadline fire. Game only gates match status and supplies roster context;
 	 * phase policy lives on {@link Round} (lead skip or auto-pass / flush).
 	 */

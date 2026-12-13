@@ -56,6 +56,16 @@ public final class Hand {
 		return new Hand(remaining);
 	}
 
+	/** Appends cards (e.g. taking a challenged pile). */
+	public Hand plus(List<Card> toAdd) {
+		if (toAdd == null || toAdd.isEmpty()) {
+			return this;
+		}
+		List<Card> next = new java.util.ArrayList<>(cards);
+		next.addAll(toAdd);
+		return new Hand(next);
+	}
+
 	@Override
 	public boolean equals(Object other) {
 		if (this == other) {

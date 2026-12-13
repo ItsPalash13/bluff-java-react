@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Random;
 
 import com.palashvishwas.games.spring_bluff.cards.domain.model.Rank;
+import com.palashvishwas.games.spring_bluff.game.domain.model.ChallengeResolution;
 import com.palashvishwas.games.spring_bluff.game.domain.model.Play;
 import com.palashvishwas.games.spring_bluff.game.domain.model.PlayStack;
 import com.palashvishwas.games.spring_bluff.game.domain.model.Round;
@@ -13,8 +14,8 @@ import com.palashvishwas.games.spring_bluff.game.domain.model.RoundStatus;
 import com.palashvishwas.games.spring_bluff.identity.actor.domain.Actor;
 
 /**
- * Round phase: {@code NEW_ROUND} (lead opens) or {@code IN_PROGRESS} (play / pass / flush).
- * {@code Game} supplies roster context and applies flush side effects (pile → out of play).
+ * Round phase: {@code NEW_ROUND} (lead opens) or {@code IN_PROGRESS} (play / pass / flush / challenge).
+ * {@code Game} applies pile side effects (flush → out of play, challenge → hand).
  */
 public interface RoundState {
 
@@ -68,4 +69,10 @@ public interface RoundState {
 			Duration turnTimeout,
 			Instant now,
 			Random random);
+
+	/**
+	 * Challenge the last play. Anyone except the last player may challenge in {@code IN_PROGRESS}.
+	 * Checks only the last play against the declared rank; {@code Game} moves the whole pile.
+	 */
+	ChallengeResolution resolveChallenge(Round round, Actor challenger);
 }

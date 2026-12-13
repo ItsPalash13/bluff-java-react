@@ -8,6 +8,7 @@ import java.util.Random;
 import java.util.Set;
 
 import com.palashvishwas.games.spring_bluff.cards.domain.model.Rank;
+import com.palashvishwas.games.spring_bluff.game.domain.model.ChallengeResolution;
 import com.palashvishwas.games.spring_bluff.game.domain.model.LeadSuccession;
 import com.palashvishwas.games.spring_bluff.game.domain.model.Play;
 import com.palashvishwas.games.spring_bluff.game.domain.model.PlayStack;
@@ -157,6 +158,30 @@ final class InProgressRoundState implements RoundState {
 			newLead = seatOrder.get(0);
 		}
 		return Round.newRound(newLead, now.plus(turnTimeout));
+	}
+
+	@Override
+	public ChallengeResolution resolveChallenge(Round round, Actor challenger) {
+		if (challenger == null) {
+			throw new ValidationException("Challenger is required");
+		}
+		if (round.pile().isEmpty()) {
+			throw new ConflictException("Nothing to challenge");
+		}
+		Play last = round.pile().lastPlay().orElseThrow(() -> new ConflictException("Nothing to challenge"));
+		Actor lastPlayer = last.actor();
+		if (challenger.equals(lastPlayer)) {
+			throw new ConflictException("Cannot challenge your own play");
+		}
+		Rank claimed = round.declaredRank();
+		if (claimed == null) {
+			throw new ConflictException("No declared rank to challenge");
+		}
+		boolean honest = last.cards().stream().allMatch(card -> card.getRank() == claimed);
+		boolean bluffCaught = !honest;
+		Actor pileReceiver = bluffCaught ? lastPlayer : challenger;
+		Actor newLead = bluffCaught ? challenger : lastPlayer;
+		return new ChallengeResolution(bluffCaught, challenger, lastPlayer, pileReceiver, newLead, round.pile());
 	}
 
 	private static Set<Actor> without(Set<Actor> passed, Actor removed) {

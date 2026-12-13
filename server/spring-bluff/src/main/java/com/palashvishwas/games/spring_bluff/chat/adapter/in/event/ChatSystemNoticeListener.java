@@ -73,11 +73,23 @@ public class ChatSystemNoticeListener {
 			case GameRealtimeEvent.GAME_CARDS_PLAYED -> cardsPlayedNotice(event);
 			case GameRealtimeEvent.GAME_PASSED -> playerLabel(event.game(), event.subject()) + " passed";
 			case GameRealtimeEvent.GAME_FLUSHED -> "Pile flushed — new round";
+			case GameRealtimeEvent.GAME_CHALLENGED -> challengeNotice(event);
 			case GameRealtimeEvent.GAME_TURN_TIMEOUT -> timeoutNotice(event);
 			case GameRealtimeEvent.GAME_ABORTED -> "Game aborted";
 			// DISCONNECTED / RECONNECTED / REMOVED: covered by room MEMBER_* (or silent).
 			default -> null;
 		};
+	}
+
+	private static String challengeNotice(GameRealtimeEvent event) {
+		String who = playerLabel(event.game(), event.subject());
+		if ("BLUFF_CAUGHT".equals(event.reason())) {
+			return who + " challenged — bluff caught";
+		}
+		if ("HONEST".equals(event.reason())) {
+			return who + " challenged — play was honest";
+		}
+		return who + " challenged";
 	}
 
 	private static String timeoutNotice(GameRealtimeEvent event) {

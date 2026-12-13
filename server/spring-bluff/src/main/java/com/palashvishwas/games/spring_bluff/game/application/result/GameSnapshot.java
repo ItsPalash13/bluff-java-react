@@ -23,6 +23,7 @@ public record GameSnapshot(
 		Rank declaredRank,
 		int pileCardCount,
 		int lastPlayCardCount,
+		Actor lastPlayActor,
 		/** Server clock end of the current action window; clients derive countdown from this. */
 		Instant actionDeadlineAt,
 		List<PlayerSnapshot> players,
@@ -30,7 +31,9 @@ public record GameSnapshot(
 
 	public static GameSnapshot from(Game game) {
 		var round = game.getCurrentRound();
-		int lastPlay = round.pile().lastPlay().map(play -> play.cardCount()).orElse(0);
+		var last = round.pile().lastPlay();
+		int lastPlay = last.map(play -> play.cardCount()).orElse(0);
+		Actor lastPlayActor = last.map(play -> play.actor()).orElse(null);
 		return new GameSnapshot(
 				game.getId(),
 				game.getRoomCode(),
@@ -44,6 +47,7 @@ public record GameSnapshot(
 				round.declaredRank(),
 				round.pile().cardCount(),
 				lastPlay,
+				lastPlayActor,
 				round.actionDeadlineAt(),
 				game.getPlayers().stream().map(PlayerSnapshot::from).toList(),
 				game.getOutOfPlay().size());

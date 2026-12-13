@@ -28,3 +28,9 @@ export function passTurn(roomCode) {
     method: 'POST',
   })
 }
+
+export function challenge(roomCode) {
+  return api(`/api/rooms/${encodeURIComponent(roomCode)}/game/challenge`, {
+    method: 'POST',
+  })
+}

@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Random;
 
 import com.palashvishwas.games.spring_bluff.cards.domain.model.Rank;
+import com.palashvishwas.games.spring_bluff.game.domain.model.ChallengeResolution;
 import com.palashvishwas.games.spring_bluff.game.domain.model.Play;
 import com.palashvishwas.games.spring_bluff.game.domain.model.PlayStack;
 import com.palashvishwas.games.spring_bluff.game.domain.model.Round;
@@ -115,5 +116,10 @@ final class NewRoundState implements RoundState {
 			return round;
 		}
 		return Round.newRound(nextLead, round.actionDeadlineAt());
+	}
+
+	@Override
+	public ChallengeResolution resolveChallenge(Round round, Actor challenger) {
+		throw new ConflictException("Cannot challenge before the round is opened");
 	}
 }

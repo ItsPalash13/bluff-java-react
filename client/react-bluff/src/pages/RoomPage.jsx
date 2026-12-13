@@ -201,6 +201,7 @@ export default function RoomPage() {
         case 'GAME_CARDS_PLAYED':
         case 'GAME_PASSED':
         case 'GAME_FLUSHED':
+        case 'GAME_CHALLENGED':
           void refreshGame().catch(() => {
             if (event.game) {
               setGame(event.game)
@@ -411,6 +412,18 @@ export default function RoomPage() {
     }
   }
 
+  async function onChallenge() {
+    setError('')
+    setPending(true)
+    try {
+      applyGame(await gameApi.challenge(roomCode))
+    } catch (err) {
+      setError(err.message || 'Could not challenge')
+    } finally {
+      setPending(false)
+    }
+  }
+
   const leaveToLobbyAfterReconnectFailure = useCallback(() => {
     roomsApi.leaveRoom(roomCode).catch(() => {})
     setRoom(null)
@@ -500,6 +513,7 @@ export default function RoomPage() {
         onStartGame={onStartGame}
         onPlayCards={onPlayCards}
         onPassTurn={onPassTurn}
+        onChallenge={onChallenge}
       />
     </RoomRealtimeProvider>
   )
@@ -522,6 +536,7 @@ function RoomSession({
   onStartGame,
   onPlayCards,
   onPassTurn,
+  onChallenge,
 }) {
   const { status: socketStatus, fatal: socketFatal, sendChatMessage } = useRoomRealtime()
   const isAdmin = Boolean(room.admin)
@@ -650,6 +665,7 @@ function RoomSession({
                 pending={pending}
                 onPlayCards={onPlayCards}
                 onPassTurn={onPassTurn}
+                onChallenge={onChallenge}
               />
             ) : (
               <>
@@ -831,11 +847,23 @@ function useActionCountdown(actionDeadlineAt) {
   return remainingSeconds
 }
 
-function GamePanel({ game, hand, me, watchOnly = false, pending, onPlayCards, onPassTurn }) {
+function GamePanel({
+  game,
+  hand,
+  me,
+  watchOnly = false,
+  pending,
+  onPlayCards,
+  onPassTurn,
+  onChallenge,
+}) {
   const myKey = me ? actorKey(me.type, me.id) : null
   const leadKey = game.lead ? actorKey(game.lead.actorType, game.lead.actorId) : null
   const currentKey = game.currentPlayer
     ? actorKey(game.currentPlayer.actorType, game.currentPlayer.actorId)
+    : null
+  const lastPlayKey = game.lastPlayActor
+    ? actorKey(game.lastPlayActor.actorType, game.lastPlayActor.actorId)
     : null
   const seatedPlayer =
     myKey != null &&
@@ -845,6 +873,13 @@ function GamePanel({ game, hand, me, watchOnly = false, pending, onPlayCards, on
   const isMyTurn = !isSpectator && myKey != null && myKey === currentKey
   const isNewRound = game.roundStatus === 'NEW_ROUND'
   const canPass = isMyTurn && !isNewRound
+  const canChallenge =
+    !isSpectator &&
+    !isNewRound &&
+    (game.pileCardCount ?? 0) > 0 &&
+    myKey != null &&
+    lastPlayKey != null &&
+    myKey !== lastPlayKey
   const players = Array.isArray(game.players) ? game.players : []
   const [selected, setSelected] = useState([])
   const [declaredRank, setDeclaredRank] = useState(game.declaredRank || 'ACE')
@@ -908,7 +943,9 @@ function GamePanel({ game, hand, me, watchOnly = false, pending, onPlayCards, on
             ? isNewRound
               ? 'Your turn — open with 1–4 cards and a declared rank.'
               : 'Your turn — play 1–4 cards or pass.'
-            : 'Not your turn — you can still try Play to see the server block.'}
+            : canChallenge
+              ? 'You can challenge the last play.'
+              : 'Not your turn.'}
         </p>
       )}
       <ul className="member-list">
@@ -988,6 +1025,16 @@ function GamePanel({ game, hand, me, watchOnly = false, pending, onPlayCards, on
                   onClick={() => onPassTurn?.()}
                 >
                   {pending ? '…' : 'Pass'}
+                </button>
+              ) : null}
+              {canChallenge ? (
+                <button
+                  type="button"
+                  className="button-danger"
+                  disabled={pending}
+                  onClick={() => onChallenge?.()}
+                >
+                  {pending ? '…' : 'Challenge'}
                 </button>
               ) : null}
             </div>
