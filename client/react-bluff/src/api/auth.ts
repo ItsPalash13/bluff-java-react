@@ -1,6 +1,7 @@
+import type { AuthCredentials, SignupInput, User } from '../types'
 import { api } from './http'
 
-export function signup({ name, email, password }) {
+export function signup({ name, email, password }: SignupInput) {
   return api('/api/auth/signup', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -8,7 +9,7 @@ export function signup({ name, email, password }) {
   })
 }
 
-export function login({ email, password }) {
+export function login({ email, password }: AuthCredentials) {
   const body = new URLSearchParams()
   body.set('username', email)
   body.set('password', password)
@@ -20,7 +21,7 @@ export function login({ email, password }) {
 }
 
 export function session() {
-  return api('/api/auth/session')
+  return api<User>('/api/auth/session')
 }
 
 export function logout() {

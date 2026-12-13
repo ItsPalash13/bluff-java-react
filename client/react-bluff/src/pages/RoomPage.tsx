@@ -1,5 +1,20 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { Link as RouterLink, useLocation, useNavigate, useParams } from 'react-router-dom'
+import {
+  Alert,
+  Box,
+  Button,
+  Chip,
+  FormControl,
+  InputLabel,
+  Link,
+  MenuItem,
+  Paper,
+  Select,
+  Stack,
+  TextField,
+  Typography,
+} from '@mui/material'
 import * as actorApi from '../api/actor'
 import * as gameApi from '../api/game'
 import { ApiError } from '../api/http'
@@ -8,6 +23,16 @@ import * as roomsApi from '../api/rooms'
 import { useAuth } from '../auth/useAuth'
 import { allowsAnonymous } from '../config'
 import { getDisplayName, setDisplayName } from '../guest/displayName'
+import type {
+  Actor,
+  FeedItem,
+  Game,
+  GamePayload,
+  PlayingCard,
+  Room,
+  RoomEvent,
+  RoomMember,
+} from '../types'
 import RoomRealtimeProvider from '../ws/RoomRealtimeProvider'
 import { useRoomRealtime } from '../ws/roomRealtimeContext'
 import { memberLabel } from '../ws/roomSocket'
@@ -16,16 +41,67 @@ const MIN_PLAYERS = 2
 const MIN_CARDS_PER_PLAYER = 5
 const DECK_SIZE = 52
 
-function actorKey(type, id) {
+const screenSx = {
+  minHeight: '100vh',
+  display: 'grid',
+  placeItems: 'center',
+  p: 3,
+}
+
+const paperSx = {
+  width: 'min(100%, 400px)',
+  p: 3.5,
+  display: 'grid',
+  gap: 1.75,
+  borderRadius: 2,
+  boxShadow: '0 18px 40px rgb(0 0 0 / 25%)',
+}
+
+const widePaperSx = {
+  ...paperSx,
+  width: 'min(100%, 560px)',
+}
+
+const sectionSx = {
+  display: 'grid',
+  gap: 1.5,
+  pt: 1,
+  borderTop: 1,
+  borderColor: 'divider',
+}
+
+const memberRowSx = {
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  gap: 1.5,
+  p: 1.25,
+  bgcolor: '#fffdf8',
+  border: 1,
+  borderColor: 'divider',
+  borderRadius: 1,
+}
+
+type Toast = { id: number; text: string }
+
+type LocationState = {
+  room?: Room
+}
+
+function actorKey(type: string, id: string) {
   return `${type}:${id}`
 }
 
-function seatedMembers(members) {
-  return (Array.isArray(members) ? members : []).filter((member) => member.role !== 'SPECTATOR')
+function seatedMembers(members: RoomMember[]) {
+  return members.filter((member) => member.role !== 'SPECTATOR')
 }
 
-function maxCardsPerPlayer(playerCount) {
+function maxCardsPerPlayer(playerCount: number) {
   return Math.floor(DECK_SIZE / playerCount)
+}
+
+function errorMessage(err: unknown, fallback: string) {
+  return err instanceof Error ? err.message || fallback : fallback
 }
 
 export default function RoomPage() {
@@ -34,21 +110,22 @@ export default function RoomPage() {
   const location = useLocation()
   const navigate = useNavigate()
   const { user, ready } = useAuth()
-  const [room, setRoom] = useState(location.state?.room ?? null)
-  const [me, setMe] = useState(null)
+  const locationRoom = (location.state as LocationState | null)?.room
+  const [room, setRoom] = useState<Room | null>(locationRoom ?? null)
+  const [me, setMe] = useState<Actor | null>(null)
   const [nameDraft, setNameDraft] = useState(() => getDisplayName() || '')
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
-  const [loading, setLoading] = useState(!location.state?.room)
-  const [toasts, setToasts] = useState([])
-  const [feedItems, setFeedItems] = useState([])
-  const [game, setGame] = useState(null)
-  const [hand, setHand] = useState([])
+  const [loading, setLoading] = useState(!locationRoom)
+  const [toasts, setToasts] = useState<Toast[]>([])
+  const [feedItems, setFeedItems] = useState<FeedItem[]>([])
+  const [game, setGame] = useState<Game | null>(null)
+  const [hand, setHand] = useState<PlayingCard[]>([])
   const revisionRef = useRef(room?.revision ?? 0)
   const toastIdRef = useRef(0)
-  const meRef = useRef(null)
+  const meRef = useRef<Actor | null>(null)
 
-  const applyGame = useCallback((payload) => {
+  const applyGame = useCallback((payload: GamePayload | null | undefined) => {
     if (!payload?.game) {
       setGame(null)
       setHand([])
@@ -82,7 +159,7 @@ export default function RoomPage() {
     setHand([])
   }, [roomCode])
 
-  function pushToast(text) {
+  function pushToast(text: string) {
     const id = ++toastIdRef.current
     setToasts((prev) => [...prev.slice(-4), { id, text }])
     setTimeout(() => {
@@ -90,7 +167,7 @@ export default function RoomPage() {
     }, 4000)
   }
 
-  const appendFeedItem = useCallback((message) => {
+  const appendFeedItem = useCallback((message: FeedItem) => {
     if (!message?.id) {
       return
     }
@@ -103,7 +180,7 @@ export default function RoomPage() {
     })
   }, [])
 
-  const applyRoom = useCallback((next, { keepAdmin = true } = {}) => {
+  const applyRoom = useCallback((next: Room | null | undefined, { keepAdmin = true } = {}) => {
     if (!next) {
       return
     }
@@ -119,7 +196,7 @@ export default function RoomPage() {
   }, [])
 
   const handleSocketEvent = useCallback(
-    (event) => {
+    (event: RoomEvent) => {
       if (!event || (event.roomCode && event.roomCode.toLowerCase() !== roomCode)) {
         return
       }
@@ -130,7 +207,7 @@ export default function RoomPage() {
         revisionRef.current = Math.max(revisionRef.current, event.revision)
       }
 
-      const mergeEventRoom = (eventRoom) => {
+      const mergeEventRoom = (eventRoom: Room | undefined) => {
         if (eventRoom) {
           applyRoom(eventRoom, { keepAdmin: true })
         }
@@ -139,7 +216,7 @@ export default function RoomPage() {
       switch (event.type) {
         case 'FEED_ITEM_ADDED':
           appendFeedItem({
-            id: event.messageId,
+            id: event.messageId!,
             roomCode: event.roomCode,
             kind: event.kind || 'user',
             actorType: event.actorType,
@@ -151,7 +228,7 @@ export default function RoomPage() {
           break
         case 'FEED_SYSTEM_ITEM':
           appendFeedItem({
-            id: event.messageId,
+            id: event.messageId!,
             roomCode: event.roomCode,
             kind: 'system',
             displayName: event.displayName || 'System',
@@ -167,7 +244,6 @@ export default function RoomPage() {
         case 'MEMBER_DISCONNECTED':
         case 'MEMBER_RECONNECTED':
         case 'ADMIN_CHANGED':
-          // Notices arrive as FEED_SYSTEM_ITEM from the server.
           mergeEventRoom(event.room)
           break
         case 'MEMBER_LEFT': {
@@ -259,7 +335,7 @@ export default function RoomPage() {
   }, [ready, user])
 
   useEffect(() => {
-    if (!ready || location.state?.room) {
+    if (!ready || locationRoom) {
       setLoading(false)
       return
     }
@@ -281,7 +357,7 @@ export default function RoomPage() {
     return () => {
       active = false
     }
-  }, [applyRoom, roomCode, location.state?.room, ready])
+  }, [applyRoom, roomCode, locationRoom, ready])
 
   useEffect(() => {
     if (!ready || !room) {
@@ -298,7 +374,7 @@ export default function RoomPage() {
     }
   }, [ready, room?.code, refreshGame, applyGame])
 
-  async function run(action) {
+  async function run(action: () => Promise<Room | void>) {
     setError('')
     setPending(true)
     try {
@@ -307,13 +383,13 @@ export default function RoomPage() {
         applyRoom(result)
       }
     } catch (err) {
-      setError(err.message || 'Action failed')
+      setError(errorMessage(err, 'Action failed'))
     } finally {
       setPending(false)
     }
   }
 
-  async function onJoin(event, asSpectator = false) {
+  async function onJoin(event: FormEvent, asSpectator = false) {
     event.preventDefault()
     setError('')
     setPending(true)
@@ -349,12 +425,12 @@ export default function RoomPage() {
       await roomsApi.leaveRoom(roomCode)
       navigate('/', { replace: true })
     } catch (err) {
-      setError(err.message || 'Could not leave room')
+      setError(errorMessage(err, 'Could not leave room'))
       setPending(false)
     }
   }
 
-  async function onRemoveMember(member) {
+  async function onRemoveMember(member: RoomMember) {
     await run(async () => {
       await roomsApi.removePlayer(roomCode, {
         actorType: member.actorType,
@@ -371,31 +447,31 @@ export default function RoomPage() {
       await roomsApi.deleteRoom(roomCode)
       navigate('/', { replace: true })
     } catch (err) {
-      setError(err.message || 'Could not delete room')
+      setError(errorMessage(err, 'Could not delete room'))
       setPending(false)
     }
   }
 
-  async function onStartGame(cardsPerPlayer) {
+  async function onStartGame(cardsPerPlayer: number) {
     setError('')
     setPending(true)
     try {
       applyGame(await gameApi.startGame(roomCode, cardsPerPlayer))
       applyRoom(await roomsApi.getRoom(roomCode))
     } catch (err) {
-      setError(err.message || 'Could not start game')
+      setError(errorMessage(err, 'Could not start game'))
     } finally {
       setPending(false)
     }
   }
 
-  async function onPlayCards(cards, declaredRank) {
+  async function onPlayCards(cards: PlayingCard[], declaredRank?: string) {
     setError('')
     setPending(true)
     try {
       applyGame(await gameApi.playCards(roomCode, cards, declaredRank))
     } catch (err) {
-      setError(err.message || 'Could not play cards')
+      setError(errorMessage(err, 'Could not play cards'))
     } finally {
       setPending(false)
     }
@@ -407,7 +483,7 @@ export default function RoomPage() {
     try {
       applyGame(await gameApi.passTurn(roomCode))
     } catch (err) {
-      setError(err.message || 'Could not pass')
+      setError(errorMessage(err, 'Could not pass'))
     } finally {
       setPending(false)
     }
@@ -419,7 +495,7 @@ export default function RoomPage() {
     try {
       applyGame(await gameApi.challenge(roomCode))
     } catch (err) {
-      setError(err.message || 'Could not challenge')
+      setError(errorMessage(err, 'Could not challenge'))
     } finally {
       setPending(false)
     }
@@ -432,64 +508,64 @@ export default function RoomPage() {
     setHand([])
     setFeedItems([])
     setError('Connection unstable — rejoin the room when ready.')
-    // Stay on /:code so the join gate shows (not lobby home).
     navigate(`/${roomCode}`, { replace: true })
   }, [navigate, roomCode])
 
   if (!ready || loading) {
     return (
-      <main className="screen">
-        <p className="status">Loading room…</p>
-      </main>
+      <Box component="main" sx={screenSx}>
+        <Typography color="common.white">Loading room…</Typography>
+      </Box>
     )
   }
 
   if (!room) {
     const joinDisabled = pending || (isGuest && !nameDraft.trim()) || (!isGuest && !user)
     return (
-      <main className="screen">
-        <form className="card" onSubmit={(event) => onJoin(event, false)}>
-          <p className="eyebrow">Room</p>
-          <h1>{roomCode}</h1>
+      <Box component="main" sx={screenSx}>
+        <Paper component="form" onSubmit={(event) => onJoin(event, false)} sx={paperSx}>
+          <Typography variant="overline">Room</Typography>
+          <Typography variant="h1">{roomCode}</Typography>
 
           {isGuest ? (
-            <label>
-              Name
-              <input
-                type="text"
-                name="displayName"
-                autoComplete="nickname"
-                value={nameDraft}
-                onChange={(event) => setNameDraft(event.target.value)}
-                required
-                autoFocus
-              />
-            </label>
+            <TextField
+              label="Name"
+              type="text"
+              name="displayName"
+              autoComplete="nickname"
+              value={nameDraft}
+              onChange={(event) => setNameDraft(event.target.value)}
+              required
+              autoFocus
+            />
           ) : (
-            <p className="lede">Playing as {user?.name}</p>
+            <Typography>Playing as {user?.name}</Typography>
           )}
 
-          {error ? <p className="error">{error}</p> : null}
+          {error ? <Alert severity="error">{error}</Alert> : null}
 
-          <div className="actions">
-            <button type="submit" disabled={joinDisabled}>
+          <Stack direction="row" spacing={1.25} useFlexGap sx={{ flexWrap: 'wrap' }}>
+            <Button type="submit" variant="contained" disabled={joinDisabled}>
               {pending ? 'Joining…' : 'Join as player'}
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
-              className="button-secondary"
+              variant="contained"
+              color="secondary"
               disabled={joinDisabled}
               onClick={(event) => onJoin(event, true)}
             >
               Join as spectator
-            </button>
-          </div>
+            </Button>
+          </Stack>
 
-          <p className="switch">
-            <Link to="/">Back to lobby</Link>
-          </p>
-        </form>
-      </main>
+          <Typography variant="body2">
+            <Link component={RouterLink} to="/">
+              Back to lobby
+            </Link>
+          </Typography>
+        </Paper>
+      </Box>
     )
   }
 
@@ -523,6 +599,26 @@ export default function RoomPage() {
   )
 }
 
+type RoomSessionProps = {
+  room: Room
+  me: Actor | null
+  game: Game | null
+  hand: PlayingCard[]
+  error: string
+  pending: boolean
+  toasts: Toast[]
+  feedItems: FeedItem[]
+  onLock: () => void
+  onUnlock: () => void
+  onLeave: () => void
+  onRemoveMember: (member: RoomMember) => void
+  onDelete: () => void
+  onStartGame: (cardsPerPlayer: number) => void
+  onPlayCards: (cards: PlayingCard[], declaredRank?: string) => void
+  onPassTurn: () => void
+  onChallenge: () => void
+}
+
 function RoomSession({
   room,
   me,
@@ -541,7 +637,7 @@ function RoomSession({
   onPlayCards,
   onPassTurn,
   onChallenge,
-}) {
+}: RoomSessionProps) {
   const { status: socketStatus, fatal: socketFatal, sendFeedItem } = useRoomRealtime()
   const isAdmin = Boolean(room.admin)
   const members = Array.isArray(room.members) ? room.members : []
@@ -565,7 +661,7 @@ function RoomSession({
   const [feedError, setFeedError] = useState('')
   const [sending, setSending] = useState(false)
   const [cardsPerPlayer, setCardsPerPlayer] = useState(MIN_CARDS_PER_PLAYER)
-  const feedLogRef = useRef(null)
+  const feedLogRef = useRef<HTMLUListElement | null>(null)
 
   useEffect(() => {
     setCardsPerPlayer((prev) => Math.min(Math.max(prev, MIN_CARDS_PER_PLAYER), cardsMax))
@@ -578,7 +674,7 @@ function RoomSession({
     }
   }, [feedItems])
 
-  function submitFeedItem(event) {
+  function submitFeedItem(event: FormEvent) {
     event.preventDefault()
     const text = draft.trim()
     if (!text || sending) {
@@ -587,80 +683,107 @@ function RoomSession({
     setFeedError('')
     setSending(true)
     try {
-      // STOMP SEND; message appears via FEED_ITEM_ADDED fan-out (incl. self).
       sendFeedItem(text)
       setDraft('')
     } catch (err) {
-      setFeedError(err.message || 'Could not send')
+      setFeedError(errorMessage(err, 'Could not send'))
     } finally {
       setSending(false)
     }
   }
 
   return (
-    <main className="screen screen--room">
-      <div className="room-layout">
-        <section className="card card--wide">
-          <div className="toolbar">
-            <div>
-              <p className="eyebrow">Room</p>
-              <h1>{room.code}</h1>
-              <p className="lede">
+    <Box component="main" sx={{ ...screenSx, alignContent: 'center' }}>
+      <Box
+        sx={{
+          display: 'grid',
+          gridTemplateColumns: {
+            xs: '1fr',
+            md: 'minmax(0, 560px) minmax(260px, 320px)',
+          },
+          gap: 2,
+          width: 'min(100%, 920px)',
+          alignItems: 'stretch',
+        }}
+      >
+        <Paper sx={widePaperSx} component="section">
+          <Stack direction="row" spacing={2} useFlexGap sx={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
+            <Box>
+              <Typography variant="overline">Room</Typography>
+              <Typography variant="h1">{room.code}</Typography>
+              <Typography>
                 {room.locked ? 'locked' : 'open'}
                 {isAdmin ? ' · you are admin' : ''}
                 {isSpectator ? ' · spectating' : ''}
                 {' · '}
                 {socketStatus}
-              </p>
-            </div>
-            <Link to="/">Lobby</Link>
-          </div>
+              </Typography>
+            </Box>
+            <Link component={RouterLink} to="/">
+              Lobby
+            </Link>
+          </Stack>
 
           {socketFatal ? (
-            <p className="error">
+            <Alert severity="error">
               {socketFatal}. Go to Lobby and join again if you were timed out.
-            </p>
+            </Alert>
           ) : null}
-          {error ? <p className="error">{error}</p> : null}
+          {error ? <Alert severity="error">{error}</Alert> : null}
 
-          <div className="stack">
-            <h2 className="section-title">Players</h2>
-            <ul className="member-list">
+          <Box sx={sectionSx}>
+            <Typography variant="h6" component="h2" sx={{ m: 0, fontSize: '1.05rem' }}>
+              Players
+            </Typography>
+            <Stack spacing={1} useFlexGap component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>
               {members.map((member) => {
                 const key = actorKey(member.actorType, member.actorId)
                 const isSelf = myKey != null && key === myKey
                 return (
-                  <li key={key} className="member-row">
-                    <span>
+                  <Box key={key} component="li" sx={memberRowSx}>
+                    <Typography component="span">
                       {memberLabel(member)}
-                      {isSelf ? <span className="muted"> · you</span> : null}
-                      <span className="muted"> · {member.role}</span>
-                    </span>
-                    <span className="member-row__meta">
-                      <span
-                        className={member.online ? 'badge badge--online' : 'badge badge--offline'}
-                      >
-                        {member.online ? 'online' : 'offline'}
-                      </span>
+                      {isSelf ? (
+                        <Typography component="span" color="text.secondary">
+                          {' '}
+                          · you
+                        </Typography>
+                      ) : null}
+                      <Typography component="span" color="text.secondary">
+                        {' '}
+                        · {member.role}
+                      </Typography>
+                    </Typography>
+                    <Stack direction="row" spacing={1.25} useFlexGap sx={{ alignItems: 'center', flexShrink: 0 }}>
+                      <Chip
+                        size="small"
+                        label={member.online ? 'online' : 'offline'}
+                        color={member.online ? 'primary' : 'default'}
+                        variant="outlined"
+                      />
                       {isAdmin && !isSelf ? (
-                        <button
+                        <Button
                           type="button"
-                          className="button-danger button-compact"
+                          size="small"
+                          color="error"
+                          variant="contained"
                           disabled={pending}
                           onClick={() => onRemoveMember(member)}
                         >
                           Remove
-                        </button>
+                        </Button>
                       ) : null}
-                    </span>
-                  </li>
+                    </Stack>
+                  </Box>
                 )
               })}
-            </ul>
-          </div>
+            </Stack>
+          </Box>
 
-          <div className="stack">
-            <h2 className="section-title">Game</h2>
+          <Box sx={sectionSx}>
+            <Typography variant="h6" component="h2" sx={{ m: 0, fontSize: '1.05rem' }}>
+              Game
+            </Typography>
             {game && !gameOver ? (
               <GamePanel
                 game={game}
@@ -675,162 +798,248 @@ function RoomSession({
             ) : (
               <>
                 {gameOver && game ? <WinnersSummary game={game} /> : null}
-                <p className="muted">
+                <Typography color="text.secondary">
                   Needs {MIN_PLAYERS}–4 seated players, all online. Deal {MIN_CARDS_PER_PLAYER}–
                   {playerCount >= MIN_PLAYERS ? cardsMax : '…'} cards each from one deck.
-                </p>
+                </Typography>
                 {isAdmin ? (
-                  <div className="game-start">
-                    <label className="game-start__field">
-                      Cards per player
-                      <select
+                  <Stack spacing={1.25} useFlexGap>
+                    <FormControl fullWidth size="small" disabled={pending || playerCount < MIN_PLAYERS}>
+                      <InputLabel id="cards-per-player-label">Cards per player</InputLabel>
+                      <Select
+                        labelId="cards-per-player-label"
+                        label="Cards per player"
                         value={cardsPerPlayer}
-                        disabled={pending || playerCount < MIN_PLAYERS}
                         onChange={(event) => setCardsPerPlayer(Number(event.target.value))}
+                        sx={{ bgcolor: '#fffdf8' }}
                       >
                         {Array.from(
                           { length: Math.max(0, cardsMax - MIN_CARDS_PER_PLAYER + 1) },
                           (_, index) => MIN_CARDS_PER_PLAYER + index,
                         ).map((value) => (
-                          <option key={value} value={value}>
+                          <MenuItem key={value} value={value}>
                             {value}
-                          </option>
+                          </MenuItem>
                         ))}
-                      </select>
-                    </label>
-                    <button
+                      </Select>
+                    </FormControl>
+                    <Button
                       type="button"
+                      variant="contained"
                       disabled={pending || !canStart}
                       onClick={() => onStartGame(cardsPerPlayer)}
                     >
                       {pending ? 'Starting…' : gameOver ? 'Restart game' : 'Start game'}
-                    </button>
+                    </Button>
                     {!canStart ? (
-                      <p className="muted">
+                      <Typography color="text.secondary">
                         {playerCount < MIN_PLAYERS
                           ? `Waiting for players (${playerCount}/${MIN_PLAYERS})`
                           : !allPlayersOnline
                             ? 'All players must be online'
                             : 'Cannot start yet'}
-                      </p>
+                      </Typography>
                     ) : null}
-                  </div>
+                  </Stack>
                 ) : (
-                  <p className="muted">
-                    {gameOver ? 'Game over — waiting for admin to restart.' : 'Waiting for admin to start the game.'}
-                  </p>
+                  <Typography color="text.secondary">
+                    {gameOver
+                      ? 'Game over — waiting for admin to restart.'
+                      : 'Waiting for admin to start the game.'}
+                  </Typography>
                 )}
               </>
             )}
-          </div>
+          </Box>
 
-          <div className="actions">
+          <Stack direction="row" spacing={1.25} useFlexGap sx={{ flexWrap: 'wrap' }}>
             {isAdmin ? (
               room.locked ? (
-                <button type="button" disabled={pending} onClick={onUnlock}>
+                <Button type="button" variant="contained" disabled={pending} onClick={onUnlock}>
                   Unlock
-                </button>
+                </Button>
               ) : (
-                <button type="button" disabled={pending} onClick={onLock}>
+                <Button type="button" variant="contained" disabled={pending} onClick={onLock}>
                   Lock
-                </button>
+                </Button>
               )
             ) : null}
-            <button type="button" className="button-secondary" disabled={pending} onClick={onLeave}>
+            <Button
+              type="button"
+              variant="contained"
+              color="secondary"
+              disabled={pending}
+              onClick={onLeave}
+            >
               Leave room
-            </button>
-          </div>
+            </Button>
+          </Stack>
           {isAdmin && game ? (
-            <p className="muted">
+            <Typography color="text.secondary">
               {room.locked
                 ? 'Locked — no one can join (including spectators).'
                 : 'Unlocked — newcomers can spectate only while the game runs.'}
-            </p>
+            </Typography>
           ) : null}
 
-          <div className="stack">
-            <h2 className="section-title">Danger zone</h2>
-            <button type="button" className="button-danger" disabled={pending} onClick={onDelete}>
+          <Box sx={sectionSx}>
+            <Typography variant="h6" component="h2" sx={{ m: 0, fontSize: '1.05rem' }}>
+              Danger zone
+            </Typography>
+            <Button
+              type="button"
+              color="error"
+              variant="contained"
+              disabled={pending}
+              onClick={onDelete}
+            >
               Delete room (super admin)
-            </button>
-          </div>
-        </section>
+            </Button>
+          </Box>
+        </Paper>
 
-        <aside className="chat-panel" aria-label="Room feed">
-          <div className="chat-panel__header">
-            <h2 className="section-title">Feed</h2>
-            <p className="chat-panel__hint">Live only — last 50, includes system notices</p>
-          </div>
+        <Paper
+          component="aside"
+          aria-label="Room feed"
+          sx={{
+            display: 'grid',
+            gridTemplateRows: 'auto 1fr auto',
+            gap: 1.5,
+            minHeight: { xs: 280, md: 420 },
+            maxHeight: { xs: 360, md: 'min(70vh, 640px)' },
+            width: '100%',
+            p: 2.5,
+            borderRadius: 2,
+            boxShadow: '0 18px 40px rgb(0 0 0 / 25%)',
+          }}
+        >
+          <Box>
+            <Typography variant="h6" component="h2" sx={{ m: 0, fontSize: '1.05rem' }}>
+              Feed
+            </Typography>
+            <Typography variant="caption" color="text.secondary">
+              Live only — last 50, includes system notices
+            </Typography>
+          </Box>
 
-          <ul className="chat-log" ref={feedLogRef}>
+          <Box
+            component="ul"
+            ref={feedLogRef}
+            sx={{
+              listStyle: 'none',
+              m: 0,
+              p: 1.25,
+              overflowY: 'auto',
+              display: 'grid',
+              gap: 1.25,
+              alignContent: 'start',
+              bgcolor: '#fffdf8',
+              border: 1,
+              borderColor: 'divider',
+              borderRadius: 1,
+            }}
+          >
             {feedItems.length === 0 ? (
-              <li>
-                <p className="chat-log__empty">No messages yet.</p>
-              </li>
+              <Box component="li">
+                <Typography color="text.secondary" variant="body2">
+                  No messages yet.
+                </Typography>
+              </Box>
             ) : (
               feedItems.map((message) => (
-                <li
-                  key={message.id}
-                  className={
-                    message.kind === 'system' ? 'chat-message chat-message--system' : 'chat-message'
-                  }
-                >
+                <Box component="li" key={message.id}>
                   {message.kind === 'system' ? (
-                    <p className="chat-message__system">
-                      <span>{message.text}</span>
-                      <time dateTime={message.createdAt}>
+                    <Stack direction="row" spacing={1} useFlexGap sx={{ justifyContent: 'space-between', alignItems: 'baseline' }}>
+                      <Typography variant="body2" color="text.secondary" sx={{ fontStyle: 'italic' }}>
+                        {message.text}
+                      </Typography>
+                      <Typography
+                        component="time"
+                        dateTime={message.createdAt}
+                        variant="caption"
+                        color="text.secondary"
+                        sx={{ flexShrink: 0 }}
+                      >
                         {formatFeedTime(message.createdAt)}
-                      </time>
-                    </p>
+                      </Typography>
+                    </Stack>
                   ) : (
-                    <p className="chat-message__line">
-                      <span className="chat-message__author">
-                        {message.displayName || `${message.actorType}:${message.actorId}`}
-                      </span>
-                      <span className="chat-message__text">{message.text}</span>
-                      <time dateTime={message.createdAt}>
+                    <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'baseline', wordBreak: 'break-word' }}>
+                      <Typography component="span" sx={{ fontWeight: 700, color: '#8a6a2f' }}>
+                        {message.displayName || `${message.actorType}:${message.actorId}`}:
+                      </Typography>
+                      <Typography component="span" variant="body2" sx={{ flex: '1 1 auto' }}>
+                        {message.text}
+                      </Typography>
+                      <Typography
+                        component="time"
+                        dateTime={message.createdAt}
+                        variant="caption"
+                        color="text.secondary"
+                        sx={{ ml: 'auto', flexShrink: 0 }}
+                      >
                         {formatFeedTime(message.createdAt)}
-                      </time>
-                    </p>
+                      </Typography>
+                    </Stack>
                   )}
-                </li>
+                </Box>
               ))
             )}
-          </ul>
+          </Box>
 
-          {feedError ? <p className="error">{feedError}</p> : null}
+          {feedError ? <Alert severity="error">{feedError}</Alert> : null}
 
-          <form className="chat-form" onSubmit={submitFeedItem}>
-            <input
+          <Box
+            component="form"
+            onSubmit={submitFeedItem}
+            sx={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 1, alignItems: 'center' }}
+          >
+            <TextField
               type="text"
               name="feed"
-              maxLength={500}
+              slotProps={{ htmlInput: { maxLength: 500 } }}
               placeholder="Say something…"
               value={draft}
               onChange={(event) => setDraft(event.target.value)}
               disabled={sending}
               autoComplete="off"
             />
-            <button type="submit" disabled={sending || !draft.trim()}>
+            <Button type="submit" variant="contained" disabled={sending || !draft.trim()}>
               {sending ? '…' : 'Send'}
-            </button>
-          </form>
-        </aside>
-      </div>
+            </Button>
+          </Box>
+        </Paper>
+      </Box>
 
-      <div className="toast-stack" aria-live="polite">
+      <Stack
+        spacing={1}
+        useFlexGap
+        sx={{
+          position: 'fixed',
+          right: 16,
+          bottom: 16,
+          zIndex: 20,
+          width: 'min(calc(100% - 32px), 280px)',
+        }}
+        aria-live="polite"
+      >
         {toasts.map((toast) => (
-          <p key={toast.id} className="toast">
+          <Alert
+            key={toast.id}
+            severity="info"
+            variant="filled"
+            sx={{ bgcolor: '#1c1915', color: '#f6f1e7' }}
+          >
             {toast.text}
-          </p>
+          </Alert>
         ))}
-      </div>
-    </main>
+      </Stack>
+    </Box>
   )
 }
 
-function useActionCountdown(actionDeadlineAt) {
-  const [remainingSeconds, setRemainingSeconds] = useState(null)
+function useActionCountdown(actionDeadlineAt: string | null | undefined) {
+  const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null)
 
   useEffect(() => {
     if (!actionDeadlineAt) {
@@ -853,13 +1062,13 @@ function useActionCountdown(actionDeadlineAt) {
   return remainingSeconds
 }
 
-function winnerKeys(game) {
+function winnerKeys(game: Game) {
   return Array.isArray(game?.winners)
     ? game.winners.map((actor) => actorKey(actor.actorType, actor.actorId))
     : []
 }
 
-function WinnersSummary({ game }) {
+function WinnersSummary({ game }: { game: Game }) {
   const winners = winnerKeys(game)
   const players = Array.isArray(game.players) ? game.players : []
   const labels = winners.map((key) => {
@@ -867,23 +1076,34 @@ function WinnersSummary({ game }) {
     return player?.displayName || key
   })
   return (
-    <div className="stack">
-      <p className="lede">Game over</p>
+    <Box sx={sectionSx}>
+      <Typography>Game over</Typography>
       {labels.length === 0 ? (
-        <p className="muted">No winners recorded.</p>
+        <Typography color="text.secondary">No winners recorded.</Typography>
       ) : (
-        <ol className="member-list">
+        <Stack spacing={1} useFlexGap component="ol" sx={{ listStyle: 'none', m: 0, p: 0 }}>
           {labels.map((label, index) => (
-            <li key={`${label}-${index}`} className="member-row">
-              <span>
+            <Box key={`${label}-${index}`} component="li" sx={memberRowSx}>
+              <Typography component="span">
                 #{index + 1} {label}
-              </span>
-            </li>
+              </Typography>
+            </Box>
           ))}
-        </ol>
+        </Stack>
       )}
-    </div>
+    </Box>
   )
+}
+
+type GamePanelProps = {
+  game: Game
+  hand: PlayingCard[]
+  me: Actor | null
+  watchOnly?: boolean
+  pending: boolean
+  onPlayCards?: (cards: PlayingCard[], declaredRank?: string) => void
+  onPassTurn?: () => void
+  onChallenge?: () => void
 }
 
 function GamePanel({
@@ -895,7 +1115,7 @@ function GamePanel({
   onPlayCards,
   onPassTurn,
   onChallenge,
-}) {
+}: GamePanelProps) {
   const myKey = me ? actorKey(me.type, me.id) : null
   const leadKey = game.lead ? actorKey(game.lead.actorType, game.lead.actorId) : null
   const currentKey = game.currentPlayer
@@ -924,7 +1144,7 @@ function GamePanel({
   const isLastPlayActor = myKey != null && lastPlayKey != null && myKey === lastPlayKey
   const canChallenge = showChallenge && !isLastPlayActor
   const players = Array.isArray(game.players) ? game.players : []
-  const [selected, setSelected] = useState([])
+  const [selected, setSelected] = useState<number[]>([])
   const [declaredRank, setDeclaredRank] = useState(game.declaredRank || 'ACE')
   const remainingSeconds = useActionCountdown(game.actionDeadlineAt)
 
@@ -935,11 +1155,11 @@ function GamePanel({
     }
   }, [game.revision, game.declaredRank, hand])
 
-  function cardKey(card, index) {
+  function cardKey(card: PlayingCard, index: number) {
     return `${card.rank}-${card.suit}-${index}`
   }
 
-  function toggleCard(index) {
+  function toggleCard(index: number) {
     setSelected((prev) => {
       if (prev.includes(index)) {
         return prev.filter((i) => i !== index)
@@ -951,37 +1171,43 @@ function GamePanel({
     })
   }
 
-  function submitPlay(event) {
+  function submitPlay(event: FormEvent) {
     event.preventDefault()
     if (selected.length === 0 || pending) {
       return
     }
     const cards = selected.map((index) => hand[index]).filter(Boolean)
-    // Always send — server blocks wrong turn / non-lead open ("Not your turn", etc.)
     onPlayCards?.(cards, isNewRound ? declaredRank : undefined)
   }
 
   return (
     <div className="game-panel">
-      <p className="lede">
+      <Typography>
         {game.status}
         {game.roundStatus ? ` · ${game.roundStatus}` : ''}
         {game.declaredRank ? ` · claim ${formatRank(game.declaredRank)}` : ''}
         {' · '}
         pile {game.pileCardCount ?? 0}
         {game.lastPlayCardCount ? ` · last +${game.lastPlayCardCount}` : ''}
-        {game.outOfPlayCount > 0 ? ` · ${game.outOfPlayCount} out of play` : ''}
-      </p>
+        {game.outOfPlayCount && game.outOfPlayCount > 0
+          ? ` · ${game.outOfPlayCount} out of play`
+          : ''}
+      </Typography>
       {remainingSeconds != null ? (
-        <p className={remainingSeconds <= 5 ? 'lede' : 'muted'} aria-live="polite">
+        <Typography
+          color={remainingSeconds <= 5 ? 'text.primary' : 'text.secondary'}
+          aria-live="polite"
+        >
           {isNewRound ? 'Lead must open' : 'Action'} in {remainingSeconds}s
           {game.turnTimeoutSeconds ? ` / ${game.turnTimeoutSeconds}s` : ''}
-        </p>
+        </Typography>
       ) : null}
       {isSpectator ? (
-        <p className="muted">Spectating — public table only (no hand, no plays).</p>
+        <Typography color="text.secondary">
+          Spectating — public table only (no hand, no plays).
+        </Typography>
       ) : (
-        <p className={isMyTurn ? 'lede' : 'muted'}>
+        <Typography color={isMyTurn ? 'text.primary' : 'text.secondary'}>
           {isMyTurn
             ? isNewRound
               ? 'Your turn — open with 1–4 cards and a declared rank.'
@@ -991,10 +1217,10 @@ function GamePanel({
                 ? 'Others may challenge your last play.'
                 : 'You can challenge the last play.'
               : 'Not your turn.'}
-        </p>
+        </Typography>
       )}
       {outKeys.size > 0 ? (
-        <p className="muted">
+        <Typography color="text.secondary">
           Winners so far:{' '}
           {winnerKeys(game)
             .map((key) => {
@@ -1002,34 +1228,56 @@ function GamePanel({
               return player?.displayName || key
             })
             .join(', ')}
-        </p>
+        </Typography>
       ) : null}
-      <ul className="member-list">
+      <Stack spacing={1} useFlexGap component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>
         {players.map((player) => {
           const key = actorKey(player.actorType, player.actorId)
           return (
-            <li key={key} className="member-row">
-              <span>
+            <Box key={key} component="li" sx={memberRowSx}>
+              <Typography component="span">
                 {player.displayName || key}
-                {myKey === key ? <span className="muted"> · you</span> : null}
-                {leadKey === key ? <span className="muted"> · lead</span> : null}
-                {currentKey === key ? <span className="muted"> · turn</span> : null}
-                {pendingEmptyKey === key ? <span className="muted"> · pending out</span> : null}
-              </span>
-              <span className="member-row__meta">
-                <span className="badge">{player.status}</span>
-                <span className="muted">{player.cardCount} cards</span>
-              </span>
-            </li>
+                {myKey === key ? (
+                  <Typography component="span" color="text.secondary">
+                    {' '}
+                    · you
+                  </Typography>
+                ) : null}
+                {leadKey === key ? (
+                  <Typography component="span" color="text.secondary">
+                    {' '}
+                    · lead
+                  </Typography>
+                ) : null}
+                {currentKey === key ? (
+                  <Typography component="span" color="text.secondary">
+                    {' '}
+                    · turn
+                  </Typography>
+                ) : null}
+                {pendingEmptyKey === key ? (
+                  <Typography component="span" color="text.secondary">
+                    {' '}
+                    · pending out
+                  </Typography>
+                ) : null}
+              </Typography>
+              <Stack direction="row" spacing={1.25} useFlexGap sx={{ alignItems: 'center', flexShrink: 0 }}>
+                <Chip size="small" label={player.status} variant="outlined" />
+                <Typography color="text.secondary" variant="body2">
+                  {player.cardCount} cards
+                </Typography>
+              </Stack>
+            </Box>
           )
         })}
-      </ul>
+      </Stack>
       {isSpectator ? null : (
         <>
           <div className="hand">
             <h3 className="hand__title">Your hand</h3>
             {hand.length === 0 ? (
-              <p className="muted">No cards left.</p>
+              <Typography color="text.secondary">No cards left.</Typography>
             ) : (
               <ul className="hand__cards">
                 {hand.map((card, index) => {
@@ -1051,52 +1299,62 @@ function GamePanel({
               </ul>
             )}
           </div>
-          <form className="game-start" onSubmit={submitPlay}>
+          <Box component="form" onSubmit={submitPlay} sx={{ display: 'grid', gap: 1.25 }}>
             {isNewRound ? (
-              <label className="game-start__field">
-                Declared rank
-                <select
+              <FormControl fullWidth size="small" disabled={pending}>
+                <InputLabel id="declared-rank-label">Declared rank</InputLabel>
+                <Select
+                  labelId="declared-rank-label"
+                  label="Declared rank"
                   value={declaredRank}
-                  disabled={pending}
                   onChange={(event) => setDeclaredRank(event.target.value)}
+                  sx={{ bgcolor: '#fffdf8' }}
                 >
                   {RANKS.map((rank) => (
-                    <option key={rank} value={rank}>
+                    <MenuItem key={rank} value={rank}>
                       {formatRank(rank)}
-                    </option>
+                    </MenuItem>
                   ))}
-                </select>
-              </label>
+                </Select>
+              </FormControl>
             ) : (
-              <p className="muted">Claiming {formatRank(game.declaredRank)}</p>
+              <Typography color="text.secondary">
+                Claiming {formatRank(game.declaredRank)}
+              </Typography>
             )}
-            <div className="actions">
-              <button type="submit" disabled={pending || selected.length === 0 || hand.length === 0}>
+            <Stack direction="row" spacing={1.25} useFlexGap sx={{ flexWrap: 'wrap' }}>
+              <Button
+                type="submit"
+                variant="contained"
+                disabled={pending || selected.length === 0 || hand.length === 0}
+              >
                 {pending ? 'Playing…' : `Play ${selected.length || ''} card(s)`}
-              </button>
+              </Button>
               {canPass ? (
-                <button
+                <Button
                   type="button"
-                  className="button-secondary"
+                  variant="contained"
+                  color="secondary"
                   disabled={pending}
                   onClick={() => onPassTurn?.()}
                 >
                   {pending ? '…' : 'Pass'}
-                </button>
+                </Button>
               ) : null}
               {showChallenge ? (
-                <button
+                <Button
                   type="button"
-                  className="button-danger"
+                  color="error"
+                  variant="contained"
                   disabled={pending || !canChallenge}
                   title={isLastPlayActor ? 'Cannot challenge your own play' : undefined}
                   onClick={() => onChallenge?.()}
                 >
                   {pending ? '…' : 'Challenge'}
-                </button>
+                </Button>
               ) : null}
-            </div>
-          </form>
+            </Stack>
+          </Box>
         </>
       )}
     </div>
@@ -1119,8 +1377,8 @@ const RANKS = [
   'KING',
 ]
 
-function formatRank(rank) {
-  const map = {
+function formatRank(rank: string | null | undefined) {
+  const map: Record<string, string> = {
     ACE: 'A',
     TWO: '2',
     THREE: '3',
@@ -1135,11 +1393,11 @@ function formatRank(rank) {
     QUEEN: 'Q',
     KING: 'K',
   }
-  return map[rank] || rank
+  return (rank && map[rank]) || rank || ''
 }
 
-function formatSuit(suit) {
-  const map = {
+function formatSuit(suit: string) {
+  const map: Record<string, string> = {
     SPADES: '♠',
     HEARTS: '♥',
     DIAMONDS: '♦',
@@ -1148,7 +1406,7 @@ function formatSuit(suit) {
   return map[suit] || suit
 }
 
-function formatFeedTime(value) {
+function formatFeedTime(value: string | undefined) {
   if (!value) {
     return ''
   }

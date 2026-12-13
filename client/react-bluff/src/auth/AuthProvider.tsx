@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import * as authApi from '../api/auth'
 import { allowsRegisteredAuth } from '../config'
+import type { AuthCredentials, SignupInput, User } from '../types'
 import { AuthContext } from './auth-context'
 
-export function AuthProvider({ children }) {
-  const [user, setUser] = useState(null)
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [user, setUser] = useState<User | null>(null)
   const [ready, setReady] = useState(false)
 
   useEffect(() => {
@@ -35,14 +36,14 @@ export function AuthProvider({ children }) {
     () => ({
       user,
       ready,
-      async signup(input) {
+      async signup(input: SignupInput) {
         await authApi.signup(input)
         await authApi.login({ email: input.email, password: input.password })
         const sessionUser = await authApi.session()
         setUser(sessionUser)
         return sessionUser
       },
-      async login(input) {
+      async login(input: AuthCredentials) {
         await authApi.login(input)
         const sessionUser = await authApi.session()
         setUser(sessionUser)

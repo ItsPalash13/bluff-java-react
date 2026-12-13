@@ -19,4 +19,5 @@ export const identityMode = (
 
 export const requiresLogin = identityMode === 'AUTHENTICATED'
 export const allowsAnonymous = identityMode === 'ANONYMOUS' || identityMode === 'OPTIONAL'
-export const allowsRegisteredAuth = identityMode === 'AUTHENTICATED' || identityMode === 'OPTIONAL'
+export const allowsRegisteredAuth =
+  identityMode === 'AUTHENTICATED' || identityMode === 'OPTIONAL'

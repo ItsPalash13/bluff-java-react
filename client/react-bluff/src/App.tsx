@@ -1,3 +1,5 @@
+import { Box, Typography } from '@mui/material'
+import type { ReactNode } from 'react'
 import { Navigate, Route, Routes, useParams } from 'react-router-dom'
 import { useAuth } from './auth/useAuth'
 import { allowsRegisteredAuth, requiresLogin } from './config'
@@ -6,13 +8,16 @@ import LoginPage from './pages/LoginPage'
 import RoomPage from './pages/RoomPage'
 import SignupPage from './pages/SignupPage'
 
-function RequireAuth({ children }) {
+function RequireAuth({ children }: { children: ReactNode }) {
   const { user, ready } = useAuth()
   if (!ready) {
     return (
-      <main className="screen">
-        <p className="status">Checking session…</p>
-      </main>
+      <Box
+        component="main"
+        sx={{ minHeight: '100vh', display: 'grid', placeItems: 'center', p: 3 }}
+      >
+        <Typography color="common.white">Checking session…</Typography>
+      </Box>
     )
   }
   if (!user) {
@@ -21,7 +26,7 @@ function RequireAuth({ children }) {
   return children
 }
 
-function Guarded({ children }) {
+function Guarded({ children }: { children: ReactNode }) {
   if (requiresLogin) {
     return <RequireAuth>{children}</RequireAuth>
   }

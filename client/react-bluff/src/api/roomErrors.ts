@@ -1,10 +1,13 @@
 import { ApiError } from './http'
 
 /** User-facing copy for join / spectate failures. */
-export function joinRoomErrorMessage(err, { asSpectator = false } = {}) {
+export function joinRoomErrorMessage(
+  err: unknown,
+  { asSpectator = false }: { asSpectator?: boolean } = {},
+): string {
   const fallback = asSpectator ? 'Could not join as spectator' : 'Could not join room'
   if (!(err instanceof ApiError)) {
-    return err?.message || fallback
+    return err instanceof Error ? err.message || fallback : fallback
   }
 
   const raw = (err.message || '').trim()

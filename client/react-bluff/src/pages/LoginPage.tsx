@@ -1,0 +1,92 @@
+import { useState, type FormEvent } from 'react'
+import { Link as RouterLink, Navigate, useNavigate } from 'react-router-dom'
+import {
+  Alert,
+  Box,
+  Button,
+  Link,
+  Paper,
+  TextField,
+  Typography,
+} from '@mui/material'
+import { useAuth } from '../auth/useAuth'
+
+const paperSx = {
+  width: 'min(100%, 400px)',
+  p: 3.5,
+  display: 'grid',
+  gap: 1.75,
+  borderRadius: 2,
+  boxShadow: '0 18px 40px rgb(0 0 0 / 25%)',
+}
+
+function errorMessage(err: unknown, fallback: string) {
+  return err instanceof Error ? err.message || fallback : fallback
+}
+
+export default function LoginPage() {
+  const { user, ready, login } = useAuth()
+  const navigate = useNavigate()
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState('')
+  const [pending, setPending] = useState(false)
+
+  if (ready && user) {
+    return <Navigate to="/" replace />
+  }
+
+  async function onSubmit(event: FormEvent) {
+    event.preventDefault()
+    setError('')
+    setPending(true)
+    try {
+      await login({ email, password })
+      navigate('/', { replace: true })
+    } catch (err) {
+      setError(errorMessage(err, 'Could not sign in'))
+    } finally {
+      setPending(false)
+    }
+  }
+
+  return (
+    <Box
+      component="main"
+      sx={{ minHeight: '100vh', display: 'grid', placeItems: 'center', p: 3 }}
+    >
+      <Paper component="form" onSubmit={onSubmit} sx={paperSx}>
+        <Typography variant="overline">Bluff</Typography>
+        <Typography variant="h1">Log in</Typography>
+        <TextField
+          label="Email"
+          type="email"
+          name="email"
+          autoComplete="username"
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+          required
+        />
+        <TextField
+          label="Password"
+          type="password"
+          name="password"
+          autoComplete="current-password"
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
+          required
+        />
+        {error ? <Alert severity="error">{error}</Alert> : null}
+        <Button type="submit" variant="contained" disabled={pending || !ready}>
+          {pending ? 'Signing in…' : 'Log in'}
+        </Button>
+        <Typography variant="body2">
+          New here?{' '}
+          <Link component={RouterLink} to="/signup">
+            Create an account
+          </Link>
+        </Typography>
+      </Paper>
+    </Box>
+  )
+}
