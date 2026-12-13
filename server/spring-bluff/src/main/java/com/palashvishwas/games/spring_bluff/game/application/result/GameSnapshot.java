@@ -27,6 +27,9 @@ public record GameSnapshot(
 		/** Server clock end of the current action window; clients derive countdown from this. */
 		Instant actionDeadlineAt,
 		List<PlayerSnapshot> players,
+		/** Confirmed finish order (earliest first). */
+		List<Actor> winners,
+		Actor pendingEmptyActor,
 		int outOfPlayCount) {
 
 	public static GameSnapshot from(Game game) {
@@ -50,6 +53,8 @@ public record GameSnapshot(
 				lastPlayActor,
 				round.actionDeadlineAt(),
 				game.getPlayers().stream().map(PlayerSnapshot::from).toList(),
+				game.getWinners(),
+				game.pendingEmptyActor(),
 				game.getOutOfPlay().size());
 	}
 }

@@ -21,7 +21,10 @@ public record GameRealtimeEvent(
 	public static final String GAME_PLAYER_DISCONNECTED = "GAME_PLAYER_DISCONNECTED";
 	public static final String GAME_PLAYER_RECONNECTED = "GAME_PLAYER_RECONNECTED";
 	public static final String GAME_PLAYER_REMOVED = "GAME_PLAYER_REMOVED";
+	/** @deprecated Prefer {@link #GAME_ENDED}; kept for older clients. */
 	public static final String GAME_ABORTED = "GAME_ABORTED";
+	/** Game finished (&lt; 2 still playing) or otherwise ended; snapshot carries winners. */
+	public static final String GAME_ENDED = "GAME_ENDED";
 
 	public static GameRealtimeEvent of(String type, GameSnapshot game, Actor subject, String reason) {
 		return new GameRealtimeEvent(type, game.roomCode(), game, subject, reason);

@@ -75,7 +75,7 @@ public class ChatSystemNoticeListener {
 			case GameRealtimeEvent.GAME_FLUSHED -> "Pile flushed — new round";
 			case GameRealtimeEvent.GAME_CHALLENGED -> challengeNotice(event);
 			case GameRealtimeEvent.GAME_TURN_TIMEOUT -> timeoutNotice(event);
-			case GameRealtimeEvent.GAME_ABORTED -> "Game aborted";
+			case GameRealtimeEvent.GAME_ENDED, GameRealtimeEvent.GAME_ABORTED -> "Game ended";
 			// DISCONNECTED / RECONNECTED / REMOVED: covered by room MEMBER_* (or silent).
 			default -> null;
 		};

@@ -38,6 +38,18 @@ public final class Hand {
 		return cards.isEmpty();
 	}
 
+	/**
+	 * True when the hand has 1..{@code maxCards} cards and every card shares one rank
+	 * (lead auto-win shortcut).
+	 */
+	public boolean isUniformRankAtMost(int maxCards) {
+		if (cards.isEmpty() || cards.size() > maxCards) {
+			return false;
+		}
+		var rank = cards.get(0).getRank();
+		return cards.stream().allMatch(card -> card.getRank() == rank);
+	}
+
 	public boolean contains(Card card) {
 		return cards.contains(card);
 	}

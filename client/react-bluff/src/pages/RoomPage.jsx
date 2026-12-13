@@ -218,6 +218,7 @@ export default function RoomPage() {
         case 'GAME_PLAYER_DISCONNECTED':
         case 'GAME_PLAYER_RECONNECTED':
         case 'GAME_PLAYER_REMOVED':
+        case 'GAME_ENDED':
         case 'GAME_ABORTED':
           if (event.game) {
             setGame(event.game)
@@ -424,12 +425,15 @@ export default function RoomPage() {
     }
   }
 
-  const leaveToLobbyAfterReconnectFailure = useCallback(() => {
+  const leaveToJoinAfterReconnectFailure = useCallback(() => {
     roomsApi.leaveRoom(roomCode).catch(() => {})
     setRoom(null)
     setGame(null)
     setHand([])
-    navigate('/', { replace: true })
+    setChatMessages([])
+    setError('Connection unstable — rejoin the room when ready.')
+    // Stay on /rooms/:code so the join gate shows (not lobby home).
+    navigate(`/rooms/${roomCode}`, { replace: true })
   }, [navigate, roomCode])
 
   if (!ready || loading) {
@@ -494,7 +498,7 @@ export default function RoomPage() {
       roomCode={room.code}
       onEvent={handleSocketEvent}
       onRoomSync={applyRoom}
-      onReconnectFailed={leaveToLobbyAfterReconnectFailure}
+      onReconnectFailed={leaveToJoinAfterReconnectFailure}
     >
       <RoomSession
         room={room}
@@ -545,9 +549,10 @@ function RoomSession({
   const playerCount = players.length
   const cardsMax = playerCount >= MIN_PLAYERS ? maxCardsPerPlayer(playerCount) : MIN_CARDS_PER_PLAYER
   const allPlayersOnline = players.length > 0 && players.every((member) => member.online)
+  const gameOver = game?.status === 'FINISHED' || game?.status === 'ABORTED'
   const canStart =
     isAdmin &&
-    !game &&
+    (!game || gameOver) &&
     playerCount >= MIN_PLAYERS &&
     playerCount <= 4 &&
     allPlayersOnline
@@ -656,7 +661,7 @@ function RoomSession({
 
           <div className="stack">
             <h2 className="section-title">Game</h2>
-            {game ? (
+            {game && !gameOver ? (
               <GamePanel
                 game={game}
                 hand={hand}
@@ -669,6 +674,7 @@ function RoomSession({
               />
             ) : (
               <>
+                {gameOver && game ? <WinnersSummary game={game} /> : null}
                 <p className="muted">
                   Needs {MIN_PLAYERS}–4 seated players, all online. Deal {MIN_CARDS_PER_PLAYER}–
                   {playerCount >= MIN_PLAYERS ? cardsMax : '…'} cards each from one deck.
@@ -697,7 +703,7 @@ function RoomSession({
                       disabled={pending || !canStart}
                       onClick={() => onStartGame(cardsPerPlayer)}
                     >
-                      {pending ? 'Starting…' : 'Start game'}
+                      {pending ? 'Starting…' : gameOver ? 'Restart game' : 'Start game'}
                     </button>
                     {!canStart ? (
                       <p className="muted">
@@ -710,7 +716,9 @@ function RoomSession({
                     ) : null}
                   </div>
                 ) : (
-                  <p className="muted">Waiting for admin to start the game.</p>
+                  <p className="muted">
+                    {gameOver ? 'Game over — waiting for admin to restart.' : 'Waiting for admin to start the game.'}
+                  </p>
                 )}
               </>
             )}
@@ -847,6 +855,39 @@ function useActionCountdown(actionDeadlineAt) {
   return remainingSeconds
 }
 
+function winnerKeys(game) {
+  return Array.isArray(game?.winners)
+    ? game.winners.map((actor) => actorKey(actor.actorType, actor.actorId))
+    : []
+}
+
+function WinnersSummary({ game }) {
+  const winners = winnerKeys(game)
+  const players = Array.isArray(game.players) ? game.players : []
+  const labels = winners.map((key) => {
+    const player = players.find((p) => actorKey(p.actorType, p.actorId) === key)
+    return player?.displayName || key
+  })
+  return (
+    <div className="stack">
+      <p className="lede">Game over</p>
+      {labels.length === 0 ? (
+        <p className="muted">No winners recorded.</p>
+      ) : (
+        <ol className="member-list">
+          {labels.map((label, index) => (
+            <li key={`${label}-${index}`} className="member-row">
+              <span>
+                #{index + 1} {label}
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  )
+}
+
 function GamePanel({
   game,
   hand,
@@ -865,21 +906,25 @@ function GamePanel({
   const lastPlayKey = game.lastPlayActor
     ? actorKey(game.lastPlayActor.actorType, game.lastPlayActor.actorId)
     : null
+  const pendingEmptyKey = game.pendingEmptyActor
+    ? actorKey(game.pendingEmptyActor.actorType, game.pendingEmptyActor.actorId)
+    : null
+  const outKeys = new Set(winnerKeys(game))
   const seatedPlayer =
     myKey != null &&
     Array.isArray(game.players) &&
-    game.players.some((player) => actorKey(player.actorType, player.actorId) === myKey)
+    game.players.some(
+      (player) =>
+        actorKey(player.actorType, player.actorId) === myKey && player.status !== 'OUT',
+    )
   const isSpectator = watchOnly || !seatedPlayer
   const isMyTurn = !isSpectator && myKey != null && myKey === currentKey
   const isNewRound = game.roundStatus === 'NEW_ROUND'
   const canPass = isMyTurn && !isNewRound
-  const canChallenge =
-    !isSpectator &&
-    !isNewRound &&
-    (game.pileCardCount ?? 0) > 0 &&
-    myKey != null &&
-    lastPlayKey != null &&
-    myKey !== lastPlayKey
+  const showChallenge =
+    !isSpectator && !isNewRound && (game.pileCardCount ?? 0) > 0 && lastPlayKey != null
+  const isLastPlayActor = myKey != null && lastPlayKey != null && myKey === lastPlayKey
+  const canChallenge = showChallenge && !isLastPlayActor
   const players = Array.isArray(game.players) ? game.players : []
   const [selected, setSelected] = useState([])
   const [declaredRank, setDeclaredRank] = useState(game.declaredRank || 'ACE')
@@ -943,11 +988,24 @@ function GamePanel({
             ? isNewRound
               ? 'Your turn — open with 1–4 cards and a declared rank.'
               : 'Your turn — play 1–4 cards or pass.'
-            : canChallenge
-              ? 'You can challenge the last play.'
+            : showChallenge
+              ? isLastPlayActor
+                ? 'Others may challenge your last play.'
+                : 'You can challenge the last play.'
               : 'Not your turn.'}
         </p>
       )}
+      {outKeys.size > 0 ? (
+        <p className="muted">
+          Winners so far:{' '}
+          {winnerKeys(game)
+            .map((key) => {
+              const player = players.find((p) => actorKey(p.actorType, p.actorId) === key)
+              return player?.displayName || key
+            })
+            .join(', ')}
+        </p>
+      ) : null}
       <ul className="member-list">
         {players.map((player) => {
           const key = actorKey(player.actorType, player.actorId)
@@ -958,6 +1016,7 @@ function GamePanel({
                 {myKey === key ? <span className="muted"> · you</span> : null}
                 {leadKey === key ? <span className="muted"> · lead</span> : null}
                 {currentKey === key ? <span className="muted"> · turn</span> : null}
+                {pendingEmptyKey === key ? <span className="muted"> · pending out</span> : null}
               </span>
               <span className="member-row__meta">
                 <span className="badge">{player.status}</span>
@@ -1027,11 +1086,12 @@ function GamePanel({
                   {pending ? '…' : 'Pass'}
                 </button>
               ) : null}
-              {canChallenge ? (
+              {showChallenge ? (
                 <button
                   type="button"
                   className="button-danger"
-                  disabled={pending}
+                  disabled={pending || !canChallenge}
+                  title={isLastPlayActor ? 'Cannot challenge your own play' : undefined}
                   onClick={() => onChallenge?.()}
                 >
                   {pending ? '…' : 'Challenge'}

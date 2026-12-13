@@ -25,9 +25,14 @@ public record GameStateResponse(
 		@JsonFormat(shape = JsonFormat.Shape.STRING)
 		Instant actionDeadlineAt,
 		List<PlayerResponse> players,
+		List<ActorResponse> winners,
+		ActorResponse pendingEmptyActor,
 		int outOfPlayCount) {
 
 	public static GameStateResponse from(GameSnapshot snapshot) {
+		List<ActorResponse> winners = snapshot.winners() == null
+				? List.of()
+				: snapshot.winners().stream().map(ActorResponse::from).toList();
 		return new GameStateResponse(
 				snapshot.id(),
 				snapshot.roomCode(),
@@ -44,6 +49,8 @@ public record GameStateResponse(
 				ActorResponse.from(snapshot.lastPlayActor()),
 				snapshot.actionDeadlineAt(),
 				snapshot.players().stream().map(PlayerResponse::from).toList(),
+				winners,
+				ActorResponse.from(snapshot.pendingEmptyActor()),
 				snapshot.outOfPlayCount());
 	}
 }

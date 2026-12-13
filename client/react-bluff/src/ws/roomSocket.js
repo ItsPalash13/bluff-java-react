@@ -1,8 +1,12 @@
 import { Client } from '@stomp/stompjs'
 import { wsUrl } from '../config'
 
-/** Give up and leave the room after this many failed reconnect cycles. */
-export const MAX_ROOM_RECONNECT_ATTEMPTS = 3
+/** Give up after this many reconnect starts inside {@link RECONNECT_WINDOW_MS}. */
+export const MAX_ROOM_RECONNECTS_IN_WINDOW = 3
+/** Sliding window for reconnect flapping detection. */
+export const RECONNECT_WINDOW_MS = 5000
+/** Absolute ceiling across a long outage (resets only when the socket is closed). */
+export const MAX_ROOM_RECONNECT_ATTEMPTS = 10
 
 /**
  * Subscribe to room realtime events with reconnect + exponential backoff.
@@ -10,6 +14,9 @@ export const MAX_ROOM_RECONNECT_ATTEMPTS = 3
  * Important: after an unexpected WebSocket drop, @stomp/stompjs keeps `client.active === true`
  * when `reconnectDelay` is 0. Calling `activate()` again is a no-op ("Already active"),
  * so the UI stuck on "reconnecting" forever. We must `deactivate` then `activate`.
+ *
+ * Flapping: more than {@link MAX_ROOM_RECONNECTS_IN_WINDOW} reconnect starts within
+ * {@link RECONNECT_WINDOW_MS} → fatal (UI leaves the room / join gate).
  *
  * @returns {{ close: () => void }}
  */
@@ -21,6 +28,8 @@ export function subscribeToRoom(roomCode, { onEvent, onStatus, onSubscribed, onF
 	let timer = null
 	let reconnecting = false
 	let fatalReported = false
+	/** @type {number[]} timestamps of reconnect starts (ms) */
+	let reconnectStarts = []
 
 	const client = new Client({
 		brokerURL: wsUrl,
@@ -105,13 +114,26 @@ export function subscribeToRoom(roomCode, { onEvent, onStatus, onSubscribed, onF
 		void client.deactivate({ force: true })
 	}
 
+	function tooManyReconnectsInWindow() {
+		const now = Date.now()
+		reconnectStarts = reconnectStarts.filter((t) => now - t <= RECONNECT_WINDOW_MS)
+		reconnectStarts.push(now)
+		return reconnectStarts.length > MAX_ROOM_RECONNECTS_IN_WINDOW
+	}
+
 	function scheduleReconnect() {
 		if (closed || timer || reconnecting) {
 			return
 		}
+		if (tooManyReconnectsInWindow()) {
+			giveUp(
+				`Lost connection after more than ${MAX_ROOM_RECONNECTS_IN_WINDOW} reconnects in ${RECONNECT_WINDOW_MS / 1000}s`,
+			)
+			return
+		}
 		attempt += 1
 		if (attempt > MAX_ROOM_RECONNECT_ATTEMPTS) {
-			giveUp('Lost connection after 3 reconnect attempts')
+			giveUp(`Lost connection after ${MAX_ROOM_RECONNECT_ATTEMPTS} reconnect attempts`)
 			return
 		}
 		const delay = Math.min(1000 * 2 ** (attempt - 1), 15000)

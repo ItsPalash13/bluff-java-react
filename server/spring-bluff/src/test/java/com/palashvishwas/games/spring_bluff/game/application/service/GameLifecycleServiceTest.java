@@ -167,12 +167,12 @@ class GameLifecycleServiceTest {
 	}
 
 	@Test
-	void startAllowedAgainAfterAbort() {
+	void startAllowedAgainAfterGameEnd() {
 		roomIs(threeOnline());
 		service.start(new StartGameCommand(ROOM_ID, admin, 5));
 		service.playerLeft(CODE, bob, "LEAVE");
 		service.playerLeft(CODE, cara, "LEAVE");
-		assertThat(repository.findByRoomCode(CODE).orElseThrow().getStatus()).isEqualTo(GameStatus.ABORTED);
+		assertThat(repository.findByRoomCode(CODE).orElseThrow().getStatus()).isEqualTo(GameStatus.FINISHED);
 
 		GameView again = service.start(new StartGameCommand(ROOM_ID, admin, 5));
 
@@ -226,7 +226,7 @@ class GameLifecycleServiceTest {
 	}
 
 	@Test
-	void fallingBelowTwoPlayersPublishesRemovedThenAborted() {
+	void fallingBelowTwoPlayersPublishesRemovedThenEnded() {
 		roomIs(room(RoomStatus.OPEN,
 				member(admin, RoomMemberRole.ROOM_ADMIN, true),
 				member(bob, RoomMemberRole.PLAYER, true)));
@@ -234,13 +234,13 @@ class GameLifecycleServiceTest {
 
 		service.playerLeft(CODE, bob, "REMOVED");
 
-		assertThat(repository.findByRoomCode(CODE).orElseThrow().getStatus()).isEqualTo(GameStatus.ABORTED);
+		assertThat(repository.findByRoomCode(CODE).orElseThrow().getStatus()).isEqualTo(GameStatus.FINISHED);
 		ArgumentCaptor<GameRealtimeEvent> events = ArgumentCaptor.forClass(GameRealtimeEvent.class);
 		verify(publisher, times(3)).publish(events.capture());
 		assertThat(events.getAllValues()).extracting(GameRealtimeEvent::type).containsExactly(
 				GameRealtimeEvent.GAME_STARTED,
 				GameRealtimeEvent.GAME_PLAYER_REMOVED,
-				GameRealtimeEvent.GAME_ABORTED);
+				GameRealtimeEvent.GAME_ENDED);
 	}
 
 	@Test

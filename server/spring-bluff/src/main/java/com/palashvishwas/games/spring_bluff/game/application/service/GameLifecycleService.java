@@ -148,6 +148,7 @@ public class GameLifecycleService
 					GameSnapshot.from(after),
 					command.actor(),
 					null));
+			appendEndedIfNeeded(events, after);
 			return GameView.of(after, command.actor());
 		});
 		for (GameRealtimeEvent event : events) {
@@ -178,6 +179,7 @@ public class GameLifecycleService
 					GameSnapshot.from(after),
 					command.actor(),
 					flushed ? "PASS_CIRCLE" : null));
+			appendEndedIfNeeded(events, after);
 			return GameView.of(after, command.actor());
 		});
 		for (GameRealtimeEvent event : events) {
@@ -208,6 +210,7 @@ public class GameLifecycleService
 					GameSnapshot.from(after),
 					command.actor(),
 					resolution.bluffCaught() ? "BLUFF_CAUGHT" : "HONEST"));
+			appendEndedIfNeeded(events, after);
 			return GameView.of(after, command.actor());
 		});
 		for (GameRealtimeEvent event : events) {
@@ -242,7 +245,10 @@ public class GameLifecycleService
 			boolean flushed = !wasNewRound && after.getCurrentRound().isNewRound();
 			String reason = wasNewRound ? "LEAD_TIMEOUT" : (flushed ? "AUTO_PASS_FLUSH" : "AUTO_PASS");
 			String type = flushed ? GameRealtimeEvent.GAME_FLUSHED : GameRealtimeEvent.GAME_TURN_TIMEOUT;
-			return List.of(GameRealtimeEvent.of(type, GameSnapshot.from(after), subject, reason));
+			List<GameRealtimeEvent> published = new java.util.ArrayList<>();
+			published.add(GameRealtimeEvent.of(type, GameSnapshot.from(after), subject, reason));
+			appendEndedIfNeeded(published, after);
+			return published;
 		});
 		for (GameRealtimeEvent event : events) {
 			eventPublisher.publish(event);
@@ -295,15 +301,20 @@ public class GameLifecycleService
 						subject,
 						"LEAVE"));
 			}
-			if (!after.isInProgress()) {
-				turnTimer.cancel(roomCode);
-				published.add(GameRealtimeEvent.of(GameRealtimeEvent.GAME_ABORTED, GameSnapshot.from(after), null, reason));
-			}
+			appendEndedIfNeeded(published, after);
 			return published;
 		});
 		for (GameRealtimeEvent event : events) {
 			eventPublisher.publish(event);
 		}
+	}
+
+	private void appendEndedIfNeeded(List<GameRealtimeEvent> events, Game after) {
+		if (after.isInProgress()) {
+			return;
+		}
+		turnTimer.cancel(after.getRoomCode());
+		events.add(GameRealtimeEvent.of(GameRealtimeEvent.GAME_ENDED, GameSnapshot.from(after), null, null));
 	}
 
 	private <T> T withGameLock(String roomCode, java.util.function.Supplier<T> action) {

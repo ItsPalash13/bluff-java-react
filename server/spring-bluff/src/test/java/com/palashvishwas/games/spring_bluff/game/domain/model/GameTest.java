@@ -169,13 +169,14 @@ class GameTest {
 	}
 
 	@Test
-	void fallingBelowTwoPlayersAbortsTheGame() {
+	void fallingBelowTwoPlayersEndsTheGame() {
 		Game game = start(2, 5, 4);
 
 		Game after = game.removePlayer(UserActor.of(1L), new Random(1));
 
-		assertThat(after.getStatus()).isEqualTo(GameStatus.ABORTED);
+		assertThat(after.getStatus()).isEqualTo(GameStatus.FINISHED);
 		assertThat(after.getPlayers()).hasSize(1);
+		assertThat(after.getWinners()).containsExactly(after.getPlayers().get(0).actor());
 	}
 
 	@Test

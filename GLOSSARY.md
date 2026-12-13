@@ -52,3 +52,19 @@ One of Clubs, Diamonds, Hearts, or Spades on a **Card**.
 **Deck**:
 An ordered pile of **Cards**, with a defined top used for dealing and drawing.
 _Avoid_: Stack (when you mean the full pile), shoe
+
+**Winner**:
+A player in finish order: emptied-hand settlements first, then any last remaining player when the game ends.
+_Avoid_: Eliminated (implies loss), finisher
+
+**Pending empty**:
+A player who has just emptied their hand while their play is still top of the pile; not yet a **Winner**.
+_Avoid_: Queue (when you mean this provisional seat), provisional winner
+
+**Game end**:
+When fewer than two players remain in play: the last remaining player is added to the **Winner** list, the list is final, and the room admin may restart with online non-spectators.
+_Avoid_: Abort (for a normal finish), finished room
+
+**Lead shortcut**:
+When the **Lead** opens a new round holding at most four cards of one **Rank**, they become a **Winner** without playing.
+_Avoid_: Auto-play, force win
