@@ -10,6 +10,8 @@ import com.palashvishwas.games.spring_bluff.feed.application.port.in.PostSystemF
 import com.palashvishwas.games.spring_bluff.game.application.result.GameRealtimeEvent;
 import com.palashvishwas.games.spring_bluff.game.application.result.GameSnapshot;
 import com.palashvishwas.games.spring_bluff.game.application.result.PlayerSnapshot;
+import com.palashvishwas.games.spring_bluff.game.domain.model.GameStatus;
+import com.palashvishwas.games.spring_bluff.game.domain.model.RoundStatus;
 import com.palashvishwas.games.spring_bluff.identity.actor.domain.Actor;
 import com.palashvishwas.games.spring_bluff.room.application.result.MemberView;
 import com.palashvishwas.games.spring_bluff.room.application.result.RoomRealtimeEvent;
@@ -69,16 +71,33 @@ public class FeedSystemNoticeListener {
 
 	private static String gameNotice(GameRealtimeEvent event) {
 		return switch (event.type()) {
-			case GameRealtimeEvent.GAME_STARTED -> "Game started";
+			case GameRealtimeEvent.GAME_STARTED -> withLead(event, "Game started");
 			case GameRealtimeEvent.GAME_CARDS_PLAYED -> cardsPlayedNotice(event);
 			case GameRealtimeEvent.GAME_PASSED -> playerLabel(event.game(), event.subject()) + " passed";
-			case GameRealtimeEvent.GAME_FLUSHED -> "Pile flushed — new round";
-			case GameRealtimeEvent.GAME_CHALLENGED -> challengeNotice(event);
-			case GameRealtimeEvent.GAME_TURN_TIMEOUT -> timeoutNotice(event);
+			case GameRealtimeEvent.GAME_FLUSHED -> withLead(event, "Pile flushed");
+			case GameRealtimeEvent.GAME_CHALLENGED -> withLead(event, challengeNotice(event));
+			case GameRealtimeEvent.GAME_TURN_TIMEOUT -> withLead(event, timeoutNotice(event));
 			case GameRealtimeEvent.GAME_ENDED, GameRealtimeEvent.GAME_ABORTED -> "Game ended";
 			// DISCONNECTED / RECONNECTED / REMOVED: covered by room MEMBER_* (or silent).
 			default -> null;
 		};
+	}
+
+	/**
+	 * When the snapshot is a live {@code NEW_ROUND}, append who must open (the lead).
+	 */
+	private static String withLead(GameRealtimeEvent event, String base) {
+		if (base == null) {
+			return null;
+		}
+		GameSnapshot game = event.game();
+		if (game == null
+				|| game.status() != GameStatus.IN_PROGRESS
+				|| game.roundStatus() != RoundStatus.NEW_ROUND
+				|| game.lead() == null) {
+			return base;
+		}
+		return base + " — " + playerLabel(game, game.lead()) + " leads";
 	}
 
 	private static String challengeNotice(GameRealtimeEvent event) {
