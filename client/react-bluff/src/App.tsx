@@ -14,7 +14,7 @@ function RequireAuth({ children }: { children: ReactNode }) {
     return (
       <Box
         component="main"
-        sx={{ minHeight: '100vh', display: 'grid', placeItems: 'center', p: 3 }}
+        sx={{ minHeight: 'var(--app-height, 100dvh)', display: 'grid', placeItems: 'center', p: 3 }}
       >
         <Typography color="common.white">Checking session…</Typography>
       </Box>

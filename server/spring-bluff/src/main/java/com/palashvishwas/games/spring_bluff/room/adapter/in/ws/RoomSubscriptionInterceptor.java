@@ -3,16 +3,22 @@ package com.palashvishwas.games.spring_bluff.room.adapter.in.ws;
 import java.security.Principal;
 import java.util.Map;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
 import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.support.ChannelInterceptor;
+import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.messaging.support.MessageHeaderAccessor;
 import org.springframework.stereotype.Component;
 
 import com.palashvishwas.games.spring_bluff.identity.actor.domain.Actor;
 import com.palashvishwas.games.spring_bluff.platform.exception.ForbiddenException;
+import com.palashvishwas.games.spring_bluff.platform.exception.NotFoundException;
 import com.palashvishwas.games.spring_bluff.room.adapter.in.web.RoomCodeResolver;
 import com.palashvishwas.games.spring_bluff.room.application.port.in.RoomPresencePort;
 
@@ -20,6 +26,9 @@ import com.palashvishwas.games.spring_bluff.room.application.port.in.RoomPresenc
  * websoc3 / websoc4 / websoc8 — Bouncer on inbound STOMP frames.
  * Does NOT add you to the topic (that's websoc5 in Spring's broker).
  * Presence attach is websoc6 ({@link RoomSessionSubscribeListener}), after the broker registers.
+ * <p>
+ * Room missing / not a member → STOMP {@code ERROR} on the outbound channel (closes the socket).
+ * Throwing alone is unreliable on the async inbound executor.
  */
 @Component
 public class RoomSubscriptionInterceptor implements ChannelInterceptor {
@@ -28,17 +37,29 @@ public class RoomSubscriptionInterceptor implements ChannelInterceptor {
 	public static final String ATTR_ROOM_ID = "bluff.roomId";
 	public static final String ATTR_ROOM_CODE = "bluff.roomCode";
 
+	/** Native STOMP header on ERROR frames; client uses this to exit without reconnecting. */
+	public static final String HEADER_REASON = "bluff-reason";
+	public static final String REASON_ROOM_GONE = "ROOM_GONE";
+	public static final String REASON_NOT_MEMBER = "NOT_MEMBER";
+	public static final String REASON_INVALID_TOPIC = "INVALID_TOPIC";
+
+	private static final Logger log = LoggerFactory.getLogger(RoomSubscriptionInterceptor.class);
+
 	private final WsActorResolver wsActorResolver;
 	private final RoomCodeResolver roomCodeResolver;
 	private final RoomPresencePort roomPresence;
+	/** Lazy: broker config ↔ this interceptor would otherwise cycle at startup. */
+	private final ObjectProvider<MessageChannel> clientOutboundChannel;
 
 	public RoomSubscriptionInterceptor(
 			WsActorResolver wsActorResolver,
 			RoomCodeResolver roomCodeResolver,
-			RoomPresencePort roomPresence) {
+			RoomPresencePort roomPresence,
+			@Qualifier("clientOutboundChannel") ObjectProvider<MessageChannel> clientOutboundChannel) {
 		this.wsActorResolver = wsActorResolver;
 		this.roomCodeResolver = roomCodeResolver;
 		this.roomPresence = roomPresence;
+		this.clientOutboundChannel = clientOutboundChannel;
 	}
 
 	@Override
@@ -58,14 +79,11 @@ public class RoomSubscriptionInterceptor implements ChannelInterceptor {
 		}
 		// websoc4 — SUBSCRIBE: may you listen to this room topic?
 		if (StompCommand.SUBSCRIBE.equals(accessor.getCommand())) {
-			authorizeSubscribe(accessor);
-			// After we return, websoc5 (SimpleBroker in Spring) registers the subscription.
-			return message;
+			return authorizeSubscribe(accessor, message);
 		}
 		// SEND to /app/... (e.g. feed) — membership gate before @MessageMapping
 		if (StompCommand.SEND.equals(accessor.getCommand())) {
-			authorizeSend(accessor);
-			return message;
+			return authorizeSend(accessor, message);
 		}
 		// websoc8 — polite leave of topic / STOMP disconnect
 		if (StompCommand.UNSUBSCRIBE.equals(accessor.getCommand()) || StompCommand.DISCONNECT.equals(accessor.getCommand())) {
@@ -75,51 +93,90 @@ public class RoomSubscriptionInterceptor implements ChannelInterceptor {
 	}
 
 	/** websoc4 — Membership gate + stash room on session for later attach/detach. */
-	private void authorizeSubscribe(StompHeaderAccessor accessor) {
+	private Message<?> authorizeSubscribe(StompHeaderAccessor accessor, Message<?> message) {
 		String destination = accessor.getDestination();
 		if (destination == null || !destination.startsWith("/topic/rooms/")) {
-			return;
+			return message;
 		}
 		String roomCode = destination.substring("/topic/rooms/".length()).trim().toLowerCase(java.util.Locale.ROOT);
-		authorizeRoomMember(accessor, roomCode, true);
+		return authorizeRoomMember(accessor, message, roomCode, true);
 	}
 
 	/**
 	 * Gate client SEND to room-scoped app destinations (feed today).
 	 * Example: {@code /app/rooms/{code}/feed}.
 	 */
-	private void authorizeSend(StompHeaderAccessor accessor) {
+	private Message<?> authorizeSend(StompHeaderAccessor accessor, Message<?> message) {
 		String destination = accessor.getDestination();
 		if (destination == null || !destination.startsWith("/app/rooms/")) {
-			return;
+			return message;
 		}
 		String rest = destination.substring("/app/rooms/".length());
 		int slash = rest.indexOf('/');
 		String roomCode = (slash < 0 ? rest : rest.substring(0, slash)).trim().toLowerCase(java.util.Locale.ROOT);
 		if (roomCode.isBlank() || roomCode.contains("/")) {
-			throw new ForbiddenException("Invalid room destination");
+			return reject(accessor, REASON_INVALID_TOPIC, "Invalid room destination");
 		}
-		authorizeRoomMember(accessor, roomCode, false);
+		return authorizeRoomMember(accessor, message, roomCode, false);
 	}
 
-	private void authorizeRoomMember(StompHeaderAccessor accessor, String roomCode, boolean stashForPresence) {
+	private Message<?> authorizeRoomMember(
+			StompHeaderAccessor accessor,
+			Message<?> message,
+			String roomCode,
+			boolean stashForPresence) {
 		if (roomCode.isBlank() || roomCode.contains("/")) {
-			throw new ForbiddenException("Invalid room topic");
+			return reject(accessor, REASON_INVALID_TOPIC, "Invalid room topic");
 		}
-		Actor actor = currentActor(accessor);
-		Long roomId = roomCodeResolver.requireRoomId(roomCode);
-		if (!roomPresence.isMember(roomId, actor)) {
-			throw new ForbiddenException("Not a member of this room");
+		try {
+			Actor actor = currentActor(accessor);
+			Long roomId = roomCodeResolver.requireRoomId(roomCode);
+			if (!roomPresence.isMember(roomId, actor)) {
+				return reject(accessor, REASON_NOT_MEMBER, "Not a member of this room");
+			}
+			if (stashForPresence) {
+				Map<String, Object> attrs = accessor.getSessionAttributes();
+				if (attrs != null) {
+					attrs.put(ATTR_ROOM_ID, roomId);
+					attrs.put(ATTR_ROOM_CODE, roomCode);
+					attrs.put(ATTR_ACTOR, actor);
+				}
+			}
+			return message;
+		} catch (NotFoundException ex) {
+			return reject(accessor, REASON_ROOM_GONE, ex.getMessage() != null && !ex.getMessage().isBlank()
+					? ex.getMessage()
+					: "No room found with that code. Check the code and try again.");
+		} catch (ForbiddenException ex) {
+			return reject(accessor, REASON_NOT_MEMBER, ex.getMessage() != null && !ex.getMessage().isBlank()
+					? ex.getMessage()
+					: "Not a member of this room");
 		}
-		if (!stashForPresence) {
-			return;
+	}
+
+	/**
+	 * Explicit STOMP ERROR so the browser gets a frame (and the socket closes).
+	 * Returning {@code null} drops the original SUBSCRIBE/SEND.
+	 */
+	private Message<?> reject(StompHeaderAccessor inbound, String reasonCode, String message) {
+		String sessionId = inbound.getSessionId();
+		log.info("Rejecting STOMP {} session={} reason={} message={}",
+				inbound.getCommand(), sessionId, reasonCode, message);
+		if (sessionId == null) {
+			return null;
 		}
-		Map<String, Object> attrs = accessor.getSessionAttributes();
-		if (attrs != null) {
-			attrs.put(ATTR_ROOM_ID, roomId);
-			attrs.put(ATTR_ROOM_CODE, roomCode);
-			attrs.put(ATTR_ACTOR, actor);
+		StompHeaderAccessor error = StompHeaderAccessor.create(StompCommand.ERROR);
+		error.setSessionId(sessionId);
+		error.setMessage(message);
+		error.setNativeHeader(HEADER_REASON, reasonCode);
+		error.setLeaveMutable(true);
+		MessageChannel outbound = clientOutboundChannel.getIfAvailable();
+		if (outbound != null) {
+			outbound.send(MessageBuilder.createMessage(new byte[0], error.getMessageHeaders()));
+		} else {
+			log.warn("clientOutboundChannel unavailable; dropping STOMP reject reason={}", reasonCode);
 		}
+		return null;
 	}
 
 	/** websoc8 — Detach presence when client unsubscribes or sends DISCONNECT. */

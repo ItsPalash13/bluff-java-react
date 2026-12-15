@@ -108,6 +108,7 @@ public class InMemoryRoomStore implements RoomStatePort {
 						member.getActor(),
 						member.getRole(),
 						member.getDisplayName(),
+						member.getAvatarImageId(),
 						member.getJoinedAt())
 				: member;
 		memberEntry.member = stored;
@@ -134,6 +135,7 @@ public class InMemoryRoomStore implements RoomStatePort {
 					member.getActor(),
 					member.getRole(),
 					member.getDisplayName(),
+					member.getAvatarImageId(),
 					member.getJoinedAt());
 			slot.member = stored;
 			return stored;
@@ -281,6 +283,7 @@ public class InMemoryRoomStore implements RoomStatePort {
 		return new MemberView(
 				member.getActor(),
 				member.getDisplayName(),
+				member.getAvatarImageId(),
 				member.getRole(),
 				online,
 				member.getJoinedAt());

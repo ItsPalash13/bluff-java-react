@@ -77,7 +77,8 @@ public class JoinRoomService implements JoinRoomUseCase {
 					room.getId(),
 					command.actor(),
 					role,
-					command.displayName()));
+					command.displayName(),
+					command.avatarImageId()));
 			long revision = roomState.bumpRevision(room.getId());
 			RoomDetailView detail = roomState.detailView(room.getId());
 			MemberView memberView = roomState.toMemberView(member, false);

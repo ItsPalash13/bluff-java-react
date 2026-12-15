@@ -46,13 +46,26 @@ public record FeedRealtimeEvent(
 			String messageId,
 			String text,
 			Instant createdAt) {
+		return system(roomCode, messageId, null, "System", text, createdAt);
+	}
+
+	/** System / action line, optionally attributed to a player (for seat speech bubbles). */
+	public static FeedRealtimeEvent system(
+			String roomCode,
+			String messageId,
+			Actor actor,
+			String displayName,
+			String text,
+			Instant createdAt) {
 		return new FeedRealtimeEvent(
 				FEED_SYSTEM_ITEM,
 				roomCode,
 				messageId,
-				null,
-				null,
-				"System",
+				actor != null ? actor.type() : null,
+				actor != null ? actor.id() : null,
+				displayName != null && !displayName.isBlank()
+						? displayName
+						: (actor != null ? null : "System"),
 				text,
 				createdAt,
 				KIND_SYSTEM);

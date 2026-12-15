@@ -111,7 +111,10 @@ public class GameLifecycleService
 				throw new ConflictException("All players must be connected to start");
 			}
 			List<GameParticipant> participants = seated.stream()
-					.map(member -> new GameParticipant(member.actor(), member.displayName()))
+					.map(member -> new GameParticipant(
+							member.actor(),
+							member.displayName(),
+							member.avatarImageId()))
 					.toList();
 
 			Game game = Game.start(
@@ -147,7 +150,7 @@ public class GameLifecycleService
 					GameRealtimeEvent.GAME_CARDS_PLAYED,
 					GameSnapshot.from(after),
 					command.actor(),
-					null));
+					command.declaredRank() != null ? "DECLARE" : "COVER"));
 			appendEndedIfNeeded(events, after);
 			return GameView.of(after, command.actor());
 		});
@@ -205,11 +208,16 @@ public class GameLifecycleService
 			Game after = before.challenge(command.actor(), Instant.now());
 			gameRepository.save(after);
 			turnTimer.sync(after);
+			var revealedCards = resolution.pile().lastPlay()
+					.map(play -> play.cards())
+					.orElse(List.of());
 			events.add(GameRealtimeEvent.of(
 					GameRealtimeEvent.GAME_CHALLENGED,
 					GameSnapshot.from(after),
 					command.actor(),
-					resolution.bluffCaught() ? "BLUFF_CAUGHT" : "HONEST"));
+					resolution.lastPlayer(),
+					resolution.bluffCaught() ? "BLUFF_CAUGHT" : "HONEST",
+					revealedCards));
 			appendEndedIfNeeded(events, after);
 			return GameView.of(after, command.actor());
 		});

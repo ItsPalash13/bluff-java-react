@@ -44,6 +44,7 @@ final class RoomMapper {
 				actor.id(),
 				member.getRole(),
 				member.getDisplayName(),
+				member.getAvatarImageId(),
 				member.getJoinedAt());
 	}
 
@@ -54,6 +55,7 @@ final class RoomMapper {
 				Actor.of(entity.getActorType(), entity.getActorId()),
 				entity.getRole(),
 				entity.getDisplayName(),
+				entity.getAvatarImageId(),
 				entity.getJoinedAt());
 	}
 }

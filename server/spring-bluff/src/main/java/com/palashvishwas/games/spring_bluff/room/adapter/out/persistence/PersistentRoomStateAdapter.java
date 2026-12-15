@@ -67,6 +67,7 @@ public class PersistentRoomStateAdapter implements RoomStatePort {
 		return new MemberView(
 				member.getActor(),
 				member.getDisplayName(),
+				member.getAvatarImageId(),
 				member.getRole(),
 				online,
 				member.getJoinedAt());

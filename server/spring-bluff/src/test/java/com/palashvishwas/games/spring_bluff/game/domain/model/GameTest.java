@@ -45,15 +45,15 @@ class GameTest {
 
 	@Test
 	void startDealsEqualHandsAndKeepsRemainderOutOfPlay() {
-		Game game = start(3, 17, 7);
+		Game game = start(3, 13, 7);
 
 		assertThat(game.getStatus()).isEqualTo(GameStatus.IN_PROGRESS);
 		assertThat(game.getPlayers()).hasSize(3);
 		assertThat(game.getPlayers()).allSatisfy(player -> {
-			assertThat(player.hand().count()).isEqualTo(17);
+			assertThat(player.hand().count()).isEqualTo(13);
 			assertThat(player.status()).isEqualTo(PlayerStatus.ACTIVE);
 		});
-		assertThat(game.getOutOfPlay()).hasSize(1);
+		assertThat(game.getOutOfPlay()).hasSize(13);
 	}
 
 	@Test
@@ -66,15 +66,15 @@ class GameTest {
 
 	@Test
 	void startWithFewerCardsLeavesTheRestOutOfPlay() {
-		Game game = start(2, 5, 11);
+		Game game = start(2, 13, 11);
 
-		assertThat(game.getOutOfPlay()).hasSize(42);
+		assertThat(game.getOutOfPlay()).hasSize(26);
 		assertThat(allCards(game)).hasSize(52);
 	}
 
 	@Test
 	void startPicksLeadFromSeatedPlayersInANewRound() {
-		Game game = start(4, 10, 21);
+		Game game = start(4, 13, 21);
 
 		assertThat(game.getCurrentRound().status()).isEqualTo(RoundStatus.NEW_ROUND);
 		assertThat(game.hasPlayer(game.getCurrentRound().lead())).isTrue();
@@ -84,7 +84,7 @@ class GameTest {
 	void leadIsRandomAcrossSeeds() {
 		Set<Actor> leads = new HashSet<>();
 		for (long seed = 0; seed < 50; seed++) {
-			leads.add(start(4, 5, seed).getCurrentRound().lead());
+			leads.add(start(4, 13, seed).getCurrentRound().lead());
 		}
 
 		assertThat(leads).hasSizeGreaterThan(1);
@@ -92,8 +92,8 @@ class GameTest {
 
 	@Test
 	void startIsDeterministicForTheSameSeed() {
-		Game first = start(3, 8, 99);
-		Game second = start(3, 8, 99);
+		Game first = start(3, 13, 99);
+		Game second = start(3, 13, 99);
 
 		assertThat(first.getPlayers()).isEqualTo(second.getPlayers());
 		assertThat(first.getCurrentRound()).isEqualTo(second.getCurrentRound());
@@ -101,26 +101,26 @@ class GameTest {
 
 	@Test
 	void startRejectsTooManyCardsForPlayerCount() {
-		assertThatThrownBy(() -> start(4, 14, 1)).isInstanceOf(ValidationException.class);
+		assertThatThrownBy(() -> start(4, 26, 1)).isInstanceOf(ValidationException.class);
 	}
 
 	@Test
 	void startRejectsFewerThanTwoOrMoreThanFourPlayers() {
-		assertThatThrownBy(() -> start(1, 5, 1)).isInstanceOf(ValidationException.class);
-		assertThatThrownBy(() -> start(5, 5, 1)).isInstanceOf(ValidationException.class);
+		assertThatThrownBy(() -> start(1, 13, 1)).isInstanceOf(ValidationException.class);
+		assertThatThrownBy(() -> start(5, 13, 1)).isInstanceOf(ValidationException.class);
 	}
 
 	@Test
 	void startRejectsDuplicateParticipants() {
 		GameParticipant same = new GameParticipant(UserActor.of(1L), "A");
 
-		assertThatThrownBy(() -> Game.start(1L, "ABCDEF", GameSettings.of(5), List.of(same, same),
+		assertThatThrownBy(() -> Game.start(1L, "ABCDEF", GameSettings.of(13), List.of(same, same),
 				deckService, new Random(1), NOW)).isInstanceOf(ValidationException.class);
 	}
 
 	@Test
 	void disconnectAndReconnectToggleStatus() {
-		Game game = start(3, 5, 1);
+		Game game = start(3, 13, 1);
 		Actor actor = UserActor.of(2L);
 
 		Game disconnected = game.markDisconnected(actor);
@@ -133,7 +133,7 @@ class GameTest {
 
 	@Test
 	void removingAPlayerMovesTheirHandOutOfPlay() {
-		Game game = start(3, 17, 5);
+		Game game = start(3, 13, 5);
 		Actor leaving = UserActor.of(2L);
 		List<Card> theirCards = game.findPlayer(leaving).orElseThrow().hand().cards();
 
@@ -142,13 +142,13 @@ class GameTest {
 		assertThat(after.hasPlayer(leaving)).isFalse();
 		assertThat(after.getPlayers()).hasSize(2);
 		assertThat(after.getStatus()).isEqualTo(GameStatus.IN_PROGRESS);
-		assertThat(after.getOutOfPlay()).hasSize(1 + 17).containsAll(theirCards);
+		assertThat(after.getOutOfPlay()).hasSize(13 + 13).containsAll(theirCards);
 		assertThat(allCards(after)).hasSize(52);
 	}
 
 	@Test
 	void removingTheLeadPicksAnotherLeadFromRemainingPlayers() {
-		Game game = start(3, 5, 8);
+		Game game = start(3, 13, 8);
 		Actor lead = game.getCurrentRound().lead();
 
 		Game after = game.removePlayer(lead, new Random(1));
@@ -159,7 +159,7 @@ class GameTest {
 
 	@Test
 	void removingANonLeadKeepsTheLead() {
-		Game game = start(3, 5, 8);
+		Game game = start(3, 13, 8);
 		Actor lead = game.getCurrentRound().lead();
 		Actor other = game.getPlayers().stream().map(Player::actor).filter(a -> !a.equals(lead)).findFirst().orElseThrow();
 
@@ -170,7 +170,7 @@ class GameTest {
 
 	@Test
 	void fallingBelowTwoPlayersEndsTheGame() {
-		Game game = start(2, 5, 4);
+		Game game = start(2, 13, 4);
 
 		Game after = game.removePlayer(UserActor.of(1L), new Random(1));
 
@@ -181,14 +181,14 @@ class GameTest {
 
 	@Test
 	void removingSomeoneNotSeatedChangesNothing() {
-		Game game = start(2, 5, 4);
+		Game game = start(2, 13, 4);
 
 		assertThat(game.removePlayer(UserActor.of(99L), new Random(1))).isSameAs(game);
 	}
 
 	@Test
 	void abortedGameIgnoresFurtherChanges() {
-		Game aborted = start(2, 5, 4).removePlayer(UserActor.of(1L), new Random(1));
+		Game aborted = start(2, 13, 4).removePlayer(UserActor.of(1L), new Random(1));
 
 		assertThat(aborted.removePlayer(UserActor.of(2L), new Random(1))).isSameAs(aborted);
 		assertThat(aborted.markDisconnected(UserActor.of(2L))).isSameAs(aborted);

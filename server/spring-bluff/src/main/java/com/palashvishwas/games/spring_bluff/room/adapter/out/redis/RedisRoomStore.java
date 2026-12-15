@@ -133,6 +133,7 @@ public class RedisRoomStore implements RoomStatePort {
 					member.getActor(),
 					member.getRole(),
 					member.getDisplayName(),
+					member.getAvatarImageId(),
 					member.getJoinedAt());
 		}
 		writeHashJson(MEMBERS_PREFIX + stored.getRoomId(), actorKey(stored.getActor()), MemberDocument.from(stored));
@@ -148,6 +149,7 @@ public class RedisRoomStore implements RoomStatePort {
 				member.getActor(),
 				member.getRole(),
 				member.getDisplayName(),
+				member.getAvatarImageId(),
 				member.getJoinedAt());
 		try {
 			Boolean created = redis.opsForHash().putIfAbsent(
@@ -225,6 +227,7 @@ public class RedisRoomStore implements RoomStatePort {
 		return new MemberView(
 				member.getActor(),
 				member.getDisplayName(),
+				member.getAvatarImageId(),
 				member.getRole(),
 				online,
 				member.getJoinedAt());
@@ -362,6 +365,7 @@ public class RedisRoomStore implements RoomStatePort {
 			String actorId,
 			RoomMemberRole role,
 			String displayName,
+			String avatarImageId,
 			Instant joinedAt) {
 
 		static MemberDocument from(RoomMember member) {
@@ -373,6 +377,7 @@ public class RedisRoomStore implements RoomStatePort {
 					actor.id(),
 					member.getRole(),
 					member.getDisplayName(),
+					member.getAvatarImageId(),
 					member.getJoinedAt());
 		}
 
@@ -383,6 +388,7 @@ public class RedisRoomStore implements RoomStatePort {
 					Actor.of(actorType, actorId),
 					role,
 					displayName,
+					avatarImageId,
 					joinedAt);
 		}
 	}

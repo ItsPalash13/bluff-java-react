@@ -21,9 +21,14 @@ public record GameStateResponse(
 		int pileCardCount,
 		int lastPlayCardCount,
 		ActorResponse lastPlayActor,
-		/** ISO-8601 UTC deadline; clients tick countdown locally from this. */
+		/** ISO-8601 UTC deadline (debug / legacy). Prefer {@link #remainingActionSeconds}. */
 		@JsonFormat(shape = JsonFormat.Shape.STRING)
 		Instant actionDeadlineAt,
+		/**
+		 * Seconds left on the action clock at serialize time (server clock).
+		 * Clients should count down from this — not from device time vs {@link #actionDeadlineAt}.
+		 */
+		Integer remainingActionSeconds,
 		List<PlayerResponse> players,
 		List<ActorResponse> winners,
 		ActorResponse pendingEmptyActor,
@@ -48,9 +53,22 @@ public record GameStateResponse(
 				snapshot.lastPlayCardCount(),
 				ActorResponse.from(snapshot.lastPlayActor()),
 				snapshot.actionDeadlineAt(),
+				remainingSeconds(snapshot.actionDeadlineAt()),
 				snapshot.players().stream().map(PlayerResponse::from).toList(),
 				winners,
 				ActorResponse.from(snapshot.pendingEmptyActor()),
 				snapshot.outOfPlayCount());
+	}
+
+	/** Ceil remaining whole seconds; {@code null} when there is no deadline. */
+	static Integer remainingSeconds(Instant deadline) {
+		if (deadline == null) {
+			return null;
+		}
+		long millis = deadline.toEpochMilli() - Instant.now().toEpochMilli();
+		if (millis <= 0) {
+			return 0;
+		}
+		return (int) Math.ceil(millis / 1000.0);
 	}
 }

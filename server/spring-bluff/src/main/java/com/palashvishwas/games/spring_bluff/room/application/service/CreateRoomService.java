@@ -51,7 +51,8 @@ public class CreateRoomService implements CreateRoomUseCase {
 				saved.getId(),
 				command.actor(),
 				RoomMemberRole.ROOM_ADMIN,
-				command.displayName()));
+				command.displayName(),
+				command.avatarImageId()));
 		roomState.bumpRevision(saved.getId());
 		idleTtl.touch(saved.getCode());
 		return RoomView.from(roomState.detailView(saved.getId()));

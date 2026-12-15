@@ -1,0 +1,296 @@
+import type { ReactNode } from 'react'
+import Avatar from '@mui/material/Avatar'
+import Box from '@mui/material/Box'
+import Stack from '@mui/material/Stack'
+import Typography from '@mui/material/Typography'
+import WorkspacePremiumIcon from '@mui/icons-material/WorkspacePremium'
+import SpeechBubble from '../SpeechBubble'
+import { avatarUrl } from '../../gameThemes'
+import type { GamePlayer } from '../../types'
+import { useIsPhoneLayout } from './handFan'
+import type { SeatOffset } from './seatLayout'
+
+type PlayerSeatProps = {
+  player: GamePlayer
+  offset?: SeatOffset
+  isSelf?: boolean
+  isTurn?: boolean
+  isLead?: boolean
+  isPendingOut?: boolean
+  size?: 'normal' | 'large'
+  className?: string
+  /** Face-down card art used under the hand-count number. */
+  cardBackUrl?: string | null
+  /** Short-lived chat line shown near the seat. */
+  speech?: string | null
+  /** Bubble opens away from the table edge so it is not clipped. */
+  speechSide?: 'above' | 'below'
+  /** Extra control rendered to the right of the seat (e.g. Declare). */
+  trailing?: ReactNode
+}
+
+function initials(name: string) {
+  const parts = name.trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 0) return '?'
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
+  return `${parts[0][0] ?? ''}${parts[1][0] ?? ''}`.toUpperCase()
+}
+
+export default function PlayerSeat({
+  player,
+  offset,
+  isSelf = false,
+  isTurn = false,
+  isLead = false,
+  isPendingOut = false,
+  size = 'normal',
+  className = '',
+  cardBackUrl,
+  speech,
+  speechSide = 'above',
+  trailing,
+}: PlayerSeatProps) {
+  const isPhone = useIsPhoneLayout()
+  const label = player.displayName || `${player.actorType}:${player.actorId}`
+  const portrait = avatarUrl(player.avatarImageId)
+  const out = player.status === 'OUT'
+  const disconnected = player.status === 'DISCONNECTED'
+  const statusLabel = out
+    ? 'Out'
+    : disconnected
+      ? 'Disconnected'
+      : isPendingOut
+        ? 'Pending out'
+        : null
+  const online = !disconnected
+  const borderColor = online ? '#3ecf6a' : '#e04545'
+  const avatarPx = size === 'large' ? 76 : 56
+  const countW = size === 'large' ? 40 : isPhone ? 28 : 32
+  const countH = size === 'large' ? 56 : isPhone ? 40 : 44
+  const classes = [
+    'player-seat',
+    isSelf ? 'player-seat--self' : '',
+    isTurn ? 'player-seat--turn' : '',
+    isLead ? 'player-seat--lead' : '',
+    out ? 'player-seat--out' : '',
+    online ? 'player-seat--online' : 'player-seat--offline',
+    size === 'large' ? 'player-seat--large' : '',
+    isPhone ? 'player-seat--phone' : '',
+    className,
+  ]
+    .filter(Boolean)
+    .join(' ')
+
+  const countBadge = (
+    <Box
+      className="player-seat__count"
+      title="Cards in hand"
+      aria-label={`${player.cardCount ?? 0} cards in hand`}
+      sx={{
+        position: 'relative',
+        width: countW,
+        height: countH,
+        flexShrink: 0,
+        borderRadius: 0,
+        overflow: 'hidden',
+        border: cardBackUrl ? 'none' : '2px solid #0d2a4d',
+        boxShadow: cardBackUrl
+          ? '0 2px 6px rgb(0 0 0 / 45%)'
+          : '0 2px 0 rgb(0 0 0 / 40%)',
+        bgcolor: cardBackUrl ? 'transparent' : '#1e4f8c',
+        pointerEvents: 'none',
+      }}
+    >
+      {cardBackUrl ? (
+        <Box
+          component="img"
+          src={cardBackUrl}
+          alt=""
+          draggable={false}
+          sx={{
+            position: 'absolute',
+            inset: 0,
+            width: '100%',
+            height: '100%',
+            objectFit: 'contain',
+            imageRendering: 'pixelated',
+            pointerEvents: 'none',
+          }}
+        />
+      ) : null}
+      <Typography
+        component="span"
+        sx={{
+          position: 'absolute',
+          inset: 0,
+          zIndex: 1,
+          display: 'grid',
+          placeItems: 'center',
+          fontWeight: 900,
+          fontSize: size === 'large' ? '1rem' : isPhone ? '0.75rem' : '0.85rem',
+          lineHeight: 1,
+          color: '#f6efe4',
+          textShadow:
+            '0 1px 0 rgb(0 0 0 / 85%), 0 0 6px rgb(0 0 0 / 75%), 0 0 2px rgb(0 0 0 / 90%)',
+        }}
+      >
+        {player.cardCount ?? 0}
+      </Typography>
+    </Box>
+  )
+
+  return (
+    <Stack
+      className={classes}
+      direction={isPhone ? 'column' : 'row'}
+      spacing={isPhone ? 0.35 : 1}
+      useFlexGap
+      data-self={isSelf || undefined}
+      data-online={online ? 'true' : 'false'}
+      aria-current={isTurn ? 'true' : undefined}
+      sx={{
+        position: offset ? 'absolute' : 'relative',
+        left: offset?.left,
+        top: offset?.top,
+        transform: offset ? 'translate(-50%, -50%)' : 'none',
+        zIndex: 3,
+        opacity: out ? 0.55 : 1,
+        alignItems: 'center',
+      }}
+    >
+      {countBadge}
+      <Box
+        sx={{
+          position: 'relative',
+          width: avatarPx,
+          height: avatarPx,
+          flexShrink: 0,
+          mb: 1.25,
+        }}
+      >
+        {speech ? (
+          <Box
+            sx={{
+              position: 'absolute',
+              left: '50%',
+              zIndex: 12,
+              width: 'max-content',
+              maxWidth: size === 'large' ? 280 : 220,
+              transform: 'translateX(-50%)',
+              display: 'flex',
+              justifyContent: 'center',
+              ...(speechSide === 'below'
+                ? {
+                    // Sit under name plate, centered on the avatar
+                    top: 'calc(100% + 10px)',
+                  }
+                : {
+                    bottom: '100%',
+                    mb: 0.25,
+                  }),
+            }}
+          >
+            <SpeechBubble
+              text={speech}
+              large={size === 'large'}
+              tail={speechSide === 'below' ? 'top' : 'bottom'}
+            />
+          </Box>
+        ) : null}
+        {isLead ? (
+          <WorkspacePremiumIcon
+            titleAccess="Lead"
+            sx={{
+              position: 'absolute',
+              left: '50%',
+              top: size === 'large' ? -16 : -14,
+              zIndex: 3,
+              transform: 'translateX(-50%)',
+              fontSize: size === 'large' ? 24 : 20,
+              color: '#f0c14a',
+              filter: 'drop-shadow(0 1px 2px rgb(0 0 0 / 65%))',
+              pointerEvents: 'none',
+            }}
+          />
+        ) : null}
+        <Avatar
+          src={portrait || undefined}
+          alt=""
+          sx={{
+            width: avatarPx,
+            height: avatarPx,
+            fontWeight: 800,
+            fontSize: size === 'large' ? '1.15rem' : '0.95rem',
+            bgcolor: isSelf ? '#8a5a12' : '#2f6b3a',
+            backgroundImage: portrait
+              ? 'none'
+              : isSelf
+                ? 'linear-gradient(160deg, #d4a84b, #8a5a12)'
+                : 'linear-gradient(160deg, #6ea86a, #2f6b3a)',
+            border: `${size === 'large' ? 4 : 3}px solid ${borderColor}`,
+            boxShadow: isTurn
+              ? `0 0 0 3px ${online ? 'rgb(62 207 106 / 35%)' : 'rgb(224 69 69 / 40%)'}, 0 0 16px rgb(232 184 74 / 55%)`
+              : `0 0 0 2px ${online ? 'rgb(62 207 106 / 25%)' : 'rgb(224 69 69 / 30%)'}, 0 4px 10px rgb(0 0 0 / 40%)`,
+            color: '#f6f1e7',
+            '& img': {
+              imageRendering: 'pixelated',
+              objectFit: 'cover',
+            },
+          }}
+        >
+          {portrait ? null : initials(label)}
+        </Avatar>
+        <Typography
+          component="div"
+          noWrap
+          title={label}
+          sx={{
+            position: 'absolute',
+            left: '50%',
+            bottom: -6,
+            zIndex: 2,
+            transform: 'translateX(-50%)',
+            px: 0.9,
+            py: 0.2,
+            minWidth: 44,
+            maxWidth: size === 'large' ? 88 : 72,
+            borderRadius: 0.75,
+            bgcolor: 'var(--gt-name-plate)',
+            fontSize: size === 'large' ? '0.78rem' : '0.68rem',
+            fontWeight: 700,
+            textAlign: 'center',
+            boxShadow: '0 2px 0 rgb(0 0 0 / 35%)',
+            color: 'var(--gt-text)',
+            lineHeight: 1.2,
+          }}
+        >
+          {label}
+        </Typography>
+        {statusLabel ? (
+          <Typography
+            component="div"
+            noWrap
+            sx={{
+              position: 'absolute',
+              left: '50%',
+              bottom: -22,
+              zIndex: 2,
+              transform: 'translateX(-50%)',
+              px: 0.75,
+              py: 0.15,
+              borderRadius: 0.5,
+              bgcolor: 'rgb(246 239 228 / 88%)',
+              color: '#5a4030',
+              fontSize: '0.6rem',
+              fontWeight: 700,
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {statusLabel}
+          </Typography>
+        ) : null}
+      </Box>
+      {trailing ? <Box sx={{ ml: 0.5 }}>{trailing}</Box> : null}
+    </Stack>
+  )
+}

@@ -42,6 +42,9 @@ public class RoomMemberJpaEntity {
 	@Column(name = "display_name", length = 64)
 	private String displayName;
 
+	@Column(name = "avatar_image_id", length = 16)
+	private String avatarImageId;
+
 	@Column(name = "joined_at", nullable = false)
 	private Instant joinedAt;
 
@@ -55,6 +58,7 @@ public class RoomMemberJpaEntity {
 			String actorId,
 			RoomMemberRole role,
 			String displayName,
+			String avatarImageId,
 			Instant joinedAt) {
 		this.id = id;
 		this.roomId = roomId;
@@ -62,6 +66,7 @@ public class RoomMemberJpaEntity {
 		this.actorId = actorId;
 		this.role = role;
 		this.displayName = displayName;
+		this.avatarImageId = avatarImageId;
 		this.joinedAt = joinedAt;
 	}
 
@@ -87,6 +92,10 @@ public class RoomMemberJpaEntity {
 
 	String getDisplayName() {
 		return displayName;
+	}
+
+	String getAvatarImageId() {
+		return avatarImageId;
 	}
 
 	Instant getJoinedAt() {

@@ -14,11 +14,64 @@ export type RoomSocketHandle = {
   close: () => void
 }
 
+/** Matches server `RoomSubscriptionInterceptor` STOMP ERROR `bluff-reason` values. */
+export type RoomAccessDenial =
+  | 'ROOM_GONE'
+  | 'NOT_MEMBER'
+  | 'INVALID_TOPIC'
+
 type SubscribeOptions = {
   onEvent?: (event: RoomEvent) => void
   onStatus?: (status: SocketStatus) => void
   onSubscribed?: () => void
   onFatal?: (reason: string) => void
+  /** Room missing / not a member — do not reconnect; leave the table. */
+  onRoomDenied?: (reason: RoomAccessDenial, message: string) => void
+}
+
+function readStompReason(frame: { headers?: Record<string, string> } | undefined): string {
+  const headers = frame?.headers || {}
+  return (
+    headers['bluff-reason'] ||
+    headers['bluff_reason'] ||
+    headers.message ||
+    ''
+  ).trim()
+}
+
+function classifyRoomDenial(
+  frame: { headers?: Record<string, string>; body?: string } | undefined,
+): { code: RoomAccessDenial; message: string } | null {
+  const headers = frame?.headers || {}
+  const code = (headers['bluff-reason'] || headers['bluff_reason'] || '').trim().toUpperCase()
+  const message = (headers.message || frame?.body || '').trim()
+  if (code === 'ROOM_GONE' || code === 'NOT_MEMBER' || code === 'INVALID_TOPIC') {
+    return {
+      code,
+      message:
+        message ||
+        (code === 'ROOM_GONE'
+          ? 'No room found with that code. Check the code and try again.'
+          : code === 'NOT_MEMBER'
+            ? 'Not a member of this room'
+            : 'Invalid room topic'),
+    }
+  }
+  const blob = `${code} ${message} ${readStompReason(frame)}`.toLowerCase()
+  if (
+    blob.includes('no room found') ||
+    blob.includes('room not found') ||
+    blob.includes('room_gone')
+  ) {
+    return {
+      code: 'ROOM_GONE',
+      message: message || 'No room found with that code. Check the code and try again.',
+    }
+  }
+  if (blob.includes('not a member')) {
+    return { code: 'NOT_MEMBER', message: message || 'Not a member of this room' }
+  }
+  return null
 }
 
 /**
@@ -30,7 +83,7 @@ type SubscribeOptions = {
  */
 export function subscribeToRoom(
   roomCode: string,
-  { onEvent, onStatus, onSubscribed, onFatal }: SubscribeOptions,
+  { onEvent, onStatus, onSubscribed, onFatal, onRoomDenied }: SubscribeOptions,
 ): RoomSocketHandle {
   const code = (roomCode || '').toLowerCase()
   let closed = false
@@ -82,8 +135,16 @@ export function subscribeToRoom(
       }
     },
     onStompError: (frame) => {
-      console.warn('[stomp] error', frame?.headers?.message || frame?.body || frame)
+      const denial = classifyRoomDenial(frame)
+      console.warn(
+        '[stomp] error',
+        denial?.code || frame?.headers?.['bluff-reason'],
+        frame?.headers?.message || frame?.body || frame,
+      )
       onStatus?.('error')
+      if (denial) {
+        denyRoom(denial.code, denial.message)
+      }
     },
     onWebSocketClose: (evt) => {
       console.debug('[stomp] websocket closed', evt?.code, evt?.reason)
@@ -105,15 +166,8 @@ export function subscribeToRoom(
     }
   }
 
-  function giveUp(reason: string) {
-    if (closed || fatalReported) {
-      return
-    }
-    fatalReported = true
-    closed = true
+  function shutDownSocket() {
     clearTimer()
-    onStatus?.('failed')
-    onFatal?.(reason)
     try {
       subscription?.unsubscribe()
     } catch {
@@ -121,6 +175,28 @@ export function subscribeToRoom(
     }
     subscription = null
     void client.deactivate({ force: true })
+  }
+
+  function denyRoom(code: RoomAccessDenial, message: string) {
+    if (closed || fatalReported) {
+      return
+    }
+    fatalReported = true
+    closed = true
+    onStatus?.('failed')
+    onRoomDenied?.(code, message)
+    shutDownSocket()
+  }
+
+  function giveUp(reason: string) {
+    if (closed || fatalReported) {
+      return
+    }
+    fatalReported = true
+    closed = true
+    onStatus?.('failed')
+    onFatal?.(reason)
+    shutDownSocket()
   }
 
   function tooManyReconnectsInWindow() {

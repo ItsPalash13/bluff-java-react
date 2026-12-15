@@ -97,7 +97,10 @@ public class RoomController {
 	public RoomResponse create(@RequestBody(required = false) DisplayNameRequest request) {
 		Actor actor = currentActor.requireActor();
 		String displayName = request == null ? null : request.getDisplayName();
-		return RoomResponse.from(createRoomUseCase.create(new CreateRoomCommand(actor, displayName)), actor);
+		String avatarImageId = request == null ? null : request.getAvatarImageId();
+		return RoomResponse.from(
+				createRoomUseCase.create(new CreateRoomCommand(actor, displayName, avatarImageId)),
+				actor);
 	}
 
 	@PostMapping("/{roomCode}/join")
@@ -108,8 +111,9 @@ public class RoomController {
 		Actor actor = currentActor.requireActor();
 		Long roomId = roomCodeResolver.requireRoomId(roomCode);
 		String displayName = request == null ? null : request.getDisplayName();
+		String avatarImageId = request == null ? null : request.getAvatarImageId();
 		return RoomResponse.from(
-				joinRoomUseCase.joinAsPlayer(new RoomActorCommand(roomId, actor, displayName)),
+				joinRoomUseCase.joinAsPlayer(new RoomActorCommand(roomId, actor, displayName, avatarImageId)),
 				actor);
 	}
 
@@ -121,8 +125,9 @@ public class RoomController {
 		Actor actor = currentActor.requireActor();
 		Long roomId = roomCodeResolver.requireRoomId(roomCode);
 		String displayName = request == null ? null : request.getDisplayName();
+		String avatarImageId = request == null ? null : request.getAvatarImageId();
 		return RoomResponse.from(
-				joinRoomUseCase.joinAsSpectator(new RoomActorCommand(roomId, actor, displayName)),
+				joinRoomUseCase.joinAsSpectator(new RoomActorCommand(roomId, actor, displayName, avatarImageId)),
 				actor);
 	}
 

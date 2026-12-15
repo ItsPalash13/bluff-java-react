@@ -1,11 +1,14 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
+import { createPortal } from 'react-dom'
 import { Link as RouterLink, useLocation, useNavigate, useParams } from 'react-router-dom'
 import {
   Alert,
+  Avatar,
   Box,
   Button,
-  Chip,
+  Fab,
   FormControl,
+  IconButton,
   InputLabel,
   Link,
   MenuItem,
@@ -13,18 +16,44 @@ import {
   Select,
   Stack,
   TextField,
+  Tooltip,
   Typography,
 } from '@mui/material'
+import ArrowBackIosNewIcon from '@mui/icons-material/ArrowBackIosNew'
+import CloseIcon from '@mui/icons-material/Close'
+import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined'
+import ContentCopyIcon from '@mui/icons-material/ContentCopy'
+import SendIcon from '@mui/icons-material/Send'
+import ChatBubbleIcon from '../components/ChatBubbleIcon'
+import SpeechBubble from '../components/SpeechBubble'
 import * as actorApi from '../api/actor'
 import * as gameApi from '../api/game'
 import { ApiError } from '../api/http'
 import { joinRoomErrorMessage } from '../api/roomErrors'
 import * as roomsApi from '../api/rooms'
 import { useAuth } from '../auth/useAuth'
+import AvatarPicker from '../components/AvatarPicker'
+import ThemePicker from '../components/ThemePicker'
+import UtilityMenu from '../components/UtilityMenu'
+import ChallengeResultPopup, {
+  type ChallengeResultInfo,
+} from '../components/game/ChallengeResultPopup'
+import GamePodiumPopup from '../components/game/GamePodiumPopup'
+import GameTable from '../components/game/GameTable'
+import { useIsPhoneLayout } from '../components/game/handFan'
 import { allowsAnonymous } from '../config'
-import { getDisplayName, setDisplayName } from '../guest/displayName'
+import {
+  avatarUrl,
+  themePanelSx,
+  themeSectionSx,
+  themeSurfaceSx,
+} from '../gameThemes'
+import { useGameTheme } from '../gameThemes/GameThemeProvider'
+import { getAvatarImageId, setAvatarImageId } from '../guest/avatarPreference'
+import { getDisplayName, resolveDisplayName } from '../guest/displayName'
 import type {
   Actor,
+  ActorRef,
   FeedItem,
   Game,
   GamePayload,
@@ -38,51 +67,26 @@ import { useRoomRealtime } from '../ws/roomRealtimeContext'
 import { memberLabel } from '../ws/roomSocket'
 
 const MIN_PLAYERS = 2
-const MIN_CARDS_PER_PLAYER = 5
+const MIN_CARDS_PER_PLAYER = 7
+/** Hand sizes in the lobby dropdown (13, 26, … up to floor(52 / players)). */
+const CARDS_PER_PLAYER_STEP = 13
 const DECK_SIZE = 52
 
-const screenSx = {
-  minHeight: '100vh',
+const screenLayoutSx = {
   display: 'grid',
   placeItems: 'center',
   p: 3,
 }
 
-const paperSx = {
-  width: 'min(100%, 400px)',
-  p: 3.5,
-  display: 'grid',
-  gap: 1.75,
-  borderRadius: 2,
-  boxShadow: '0 18px 40px rgb(0 0 0 / 25%)',
-}
-
-const widePaperSx = {
-  ...paperSx,
-  width: 'min(100%, 560px)',
-}
-
-const sectionSx = {
-  display: 'grid',
-  gap: 1.5,
-  pt: 1,
-  borderTop: 1,
-  borderColor: 'divider',
-}
-
-const memberRowSx = {
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'space-between',
-  gap: 1.5,
-  p: 1.25,
-  bgcolor: '#fffdf8',
-  border: 1,
-  borderColor: 'divider',
-  borderRadius: 1,
-}
-
 type Toast = { id: number; text: string }
+
+type SpeechBubble = {
+  id: string
+  actorKey: string
+  text: string
+}
+
+const SPEECH_MS = 3000
 
 type LocationState = {
   room?: Room
@@ -96,8 +100,32 @@ function seatedMembers(members: RoomMember[]) {
   return members.filter((member) => member.role !== 'SPECTATOR')
 }
 
+function seatTag(member: RoomMember) {
+  if (member.role === 'SPECTATOR') return 'watching'
+  if (member.role === 'ROOM_ADMIN' || member.role === 'ADMIN') return 'host'
+  return 'player'
+}
+
 function maxCardsPerPlayer(playerCount: number) {
   return Math.floor(DECK_SIZE / playerCount)
+}
+
+/**
+ * Hand sizes: always 7, multiples of 13 that fit, and floor(52 / players).
+ * e.g. 3 players → 7, 13, 17.
+ */
+function handSizeOptions(playerCount: number) {
+  const count = Math.min(Math.max(playerCount, MIN_PLAYERS), 4)
+  const max = maxCardsPerPlayer(count)
+  const sizes = new Set<number>()
+  if (MIN_CARDS_PER_PLAYER <= max) {
+    sizes.add(MIN_CARDS_PER_PLAYER)
+  }
+  for (let size = CARDS_PER_PLAYER_STEP; size <= max; size += CARDS_PER_PLAYER_STEP) {
+    sizes.add(size)
+  }
+  sizes.add(max)
+  return [...sizes].sort((a, b) => a - b)
 }
 
 function errorMessage(err: unknown, fallback: string) {
@@ -110,20 +138,78 @@ export default function RoomPage() {
   const location = useLocation()
   const navigate = useNavigate()
   const { user, ready } = useAuth()
+  const { theme } = useGameTheme()
+  const screenSx = { ...themeSurfaceSx(theme, 'room'), ...screenLayoutSx }
+  const paperSx = themePanelSx(theme)
   const locationRoom = (location.state as LocationState | null)?.room
   const [room, setRoom] = useState<Room | null>(locationRoom ?? null)
   const [me, setMe] = useState<Actor | null>(null)
   const [nameDraft, setNameDraft] = useState(() => getDisplayName() || '')
+  const [avatarDraft, setAvatarDraft] = useState(() => getAvatarImageId())
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
   const [loading, setLoading] = useState(!locationRoom)
   const [toasts, setToasts] = useState<Toast[]>([])
-  const [feedItems, setFeedItems] = useState<FeedItem[]>([])
+  const [speechBubbles, setSpeechBubbles] = useState<SpeechBubble[]>([])
   const [game, setGame] = useState<Game | null>(null)
   const [hand, setHand] = useState<PlayingCard[]>([])
+  const [challengeResult, setChallengeResult] = useState<ChallengeResultInfo | null>(null)
   const revisionRef = useRef(room?.revision ?? 0)
   const toastIdRef = useRef(0)
   const meRef = useRef<Actor | null>(null)
+  const gameRef = useRef<Game | null>(null)
+
+  useEffect(() => {
+    gameRef.current = game
+  }, [game])
+
+  function findPlayer(players: Game['players'], ref: ActorRef | null | undefined) {
+    if (!ref) {
+      return null
+    }
+    const key = actorKey(ref.actorType, ref.actorId)
+    return (players || []).find((p) => actorKey(p.actorType, p.actorId) === key) || null
+  }
+
+  function playerLabel(players: Game['players'], ref: ActorRef | null | undefined) {
+    if (!ref) {
+      return 'Unknown'
+    }
+    const player = findPlayer(players, ref)
+    return player?.displayName || actorKey(ref.actorType, ref.actorId)
+  }
+
+  function buildChallengeResult(event: RoomEvent): ChallengeResultInfo | null {
+    const challenger = event.subject
+    const accused = event.related || gameRef.current?.lastPlayActor || null
+    if (!challenger || !accused) {
+      return null
+    }
+    const bluffCaught = event.reason === 'BLUFF_CAUGHT'
+    const players = event.game?.players || gameRef.current?.players || []
+    const challengerPlayer = findPlayer(players, challenger)
+    const accusedPlayer = findPlayer(players, accused)
+    const challengerName = challengerPlayer?.displayName || playerLabel(players, challenger)
+    const accusedName = accusedPlayer?.displayName || playerLabel(players, accused)
+    const cards = Array.isArray(event.cards) ? event.cards : []
+    return bluffCaught
+      ? {
+          bluffCaught: true,
+          winnerName: challengerName,
+          loserName: accusedName,
+          winnerAvatarImageId: challengerPlayer?.avatarImageId,
+          loserAvatarImageId: accusedPlayer?.avatarImageId,
+          cards,
+        }
+      : {
+          bluffCaught: false,
+          winnerName: accusedName,
+          loserName: challengerName,
+          winnerAvatarImageId: accusedPlayer?.avatarImageId,
+          loserAvatarImageId: challengerPlayer?.avatarImageId,
+          cards,
+        }
+  }
 
   const applyGame = useCallback((payload: GamePayload | null | undefined) => {
     if (!payload?.game) {
@@ -131,8 +217,25 @@ export default function RoomPage() {
       setHand([])
       return
     }
-    setGame(payload.game)
-    setHand(Array.isArray(payload.hand) ? payload.hand : [])
+    const next = payload.game
+    const finished = next.status === 'FINISHED' || next.status === 'ABORTED'
+    if (finished) {
+      const prev = gameRef.current
+      // Only ignore finished snapshots when we never had a live game this session
+      // (late join / refresh). Keep finished if we just ended or already showing it —
+      // a follow-up GAME_ENDED must not wipe the podium snapshot.
+      if (prev == null) {
+        setGame(null)
+        setHand([])
+        return
+      }
+    }
+    setGame(next)
+    if (payload.hand !== undefined) {
+      setHand(Array.isArray(payload.hand) ? payload.hand : [])
+    } else if (finished) {
+      setHand([])
+    }
   }, [])
 
   const refreshGame = useCallback(async () => {
@@ -154,7 +257,7 @@ export default function RoomPage() {
   }, [me])
 
   useEffect(() => {
-    setFeedItems([])
+    setSpeechBubbles([])
     setGame(null)
     setHand([])
   }, [roomCode])
@@ -167,39 +270,113 @@ export default function RoomPage() {
     }, 4000)
   }
 
-  const appendFeedItem = useCallback((message: FeedItem) => {
-    if (!message?.id) {
+  const showPlayerSpeech = useCallback((message: FeedItem) => {
+    const text = message?.text?.trim()
+    if (!text) {
       return
     }
-    setFeedItems((prev) => {
-      if (prev.some((item) => item.id === message.id)) {
-        return prev
+    let key =
+      message.actorType && message.actorId
+        ? actorKey(message.actorType, message.actorId)
+        : null
+    if (!key && message.displayName) {
+      const name = message.displayName.trim().toLowerCase()
+      const fromGame = gameRef.current?.players?.find(
+        (player) => (player.displayName || '').trim().toLowerCase() === name,
+      )
+      if (fromGame) {
+        key = actorKey(fromGame.actorType, fromGame.actorId)
       }
-      const next = [...prev, message]
-      return next.length > 50 ? next.slice(-50) : next
-    })
+    }
+    if (!key) {
+      return
+    }
+    const id = message.id || `speech-${key}-${Date.now()}`
+    setSpeechBubbles((prev) => [
+      ...prev.filter((bubble) => bubble.actorKey !== key && bubble.id !== id),
+      { id, actorKey: key, text },
+    ])
+    window.setTimeout(() => {
+      setSpeechBubbles((prev) => prev.filter((bubble) => bubble.id !== id))
+    }, SPEECH_MS)
   }, [])
 
-  const applyRoom = useCallback((next: Room | null | undefined, { keepAdmin = true } = {}) => {
-    if (!next) {
-      return
+  /**
+   * WS room payloads use RoomResponse.from(view, null) so `admin` is always false.
+   * Derive viewer-admin from promoted admin actor, member roles, or a trusted HTTP `admin: true`.
+   */
+  const resolveViewerAdmin = useCallback(
+    (next: Room, eventAdmin?: RoomMember | null, previousAdmin?: boolean) => {
+      const self = meRef.current
+      // ADMIN_CHANGED carries the promoted actor — trust it over stale member roles.
+      if (self && eventAdmin) {
+        return eventAdmin.actorType === self.type && eventAdmin.actorId === self.id
+      }
+      if (self && Array.isArray(next.members)) {
+        const membership = next.members.find(
+          (member) => member.actorType === self.type && member.actorId === self.id,
+        )
+        if (membership) {
+          return membership.role === 'ROOM_ADMIN' || membership.role === 'ADMIN'
+        }
+      }
+      // WS broadcasts always send admin:false; only an HTTP true is authoritative here.
+      if (next.admin === true) {
+        return true
+      }
+      return Boolean(previousAdmin)
+    },
+    [],
+  )
+
+  const applyRoom = useCallback(
+    (next: Room | null | undefined, eventAdmin?: RoomMember | null) => {
+      if (!next) {
+        return
+      }
+      const revision = next.revision ?? 0
+      if (revision < revisionRef.current) {
+        return
+      }
+      revisionRef.current = revision
+      setRoom((prev) => ({
+        ...next,
+        admin: resolveViewerAdmin(next, eventAdmin, prev?.admin),
+      }))
+    },
+    [resolveViewerAdmin],
+  )
+
+  const refreshRoom = useCallback(async () => {
+    try {
+      const latest = await roomsApi.getRoom(roomCode)
+      applyRoom(latest)
+    } catch {
+      // Keep last known room if refresh fails.
     }
-    const revision = next.revision ?? 0
-    if (revision < revisionRef.current) {
-      return
-    }
-    revisionRef.current = revision
-    setRoom((prev) => ({
-      ...next,
-      admin: keepAdmin ? Boolean(prev?.admin ?? next.admin) : Boolean(next.admin),
-    }))
-  }, [])
+  }, [applyRoom, roomCode])
 
   const handleSocketEvent = useCallback(
     (event: RoomEvent) => {
       if (!event || (event.roomCode && event.roomCode.toLowerCase() !== roomCode)) {
         return
       }
+
+      // Chat / action notices must not be filtered by room revision (feed events omit it).
+      if (event.type === 'FEED_ITEM_ADDED' || event.type === 'FEED_SYSTEM_ITEM') {
+        showPlayerSpeech({
+          id: event.messageId || `feed-${Date.now()}`,
+          roomCode: event.roomCode,
+          kind: event.kind || (event.type === 'FEED_SYSTEM_ITEM' ? 'system' : 'user'),
+          actorType: event.actorType,
+          actorId: event.actorId,
+          displayName: event.displayName,
+          text: event.text,
+          createdAt: event.createdAt,
+        })
+        return
+      }
+
       if (typeof event.revision === 'number' && event.revision < revisionRef.current) {
         return
       }
@@ -207,35 +384,13 @@ export default function RoomPage() {
         revisionRef.current = Math.max(revisionRef.current, event.revision)
       }
 
-      const mergeEventRoom = (eventRoom: Room | undefined) => {
+      const mergeEventRoom = (eventRoom: Room | undefined, eventAdmin?: RoomMember | null) => {
         if (eventRoom) {
-          applyRoom(eventRoom, { keepAdmin: true })
+          applyRoom(eventRoom, eventAdmin)
         }
       }
 
       switch (event.type) {
-        case 'FEED_ITEM_ADDED':
-          appendFeedItem({
-            id: event.messageId!,
-            roomCode: event.roomCode,
-            kind: event.kind || 'user',
-            actorType: event.actorType,
-            actorId: event.actorId,
-            displayName: event.displayName,
-            text: event.text,
-            createdAt: event.createdAt,
-          })
-          break
-        case 'FEED_SYSTEM_ITEM':
-          appendFeedItem({
-            id: event.messageId!,
-            roomCode: event.roomCode,
-            kind: 'system',
-            displayName: event.displayName || 'System',
-            text: event.text,
-            createdAt: event.createdAt,
-          })
-          break
         case 'ROOM_SNAPSHOT':
         case 'ROOM_UPDATED':
           mergeEventRoom(event.room)
@@ -243,8 +398,13 @@ export default function RoomPage() {
         case 'MEMBER_JOINED':
         case 'MEMBER_DISCONNECTED':
         case 'MEMBER_RECONNECTED':
-        case 'ADMIN_CHANGED':
           mergeEventRoom(event.room)
+          break
+        case 'ADMIN_CHANGED':
+          mergeEventRoom(event.room, event.admin)
+          // HTTP room view has the correct viewer-admin flag; also re-pull private hand.
+          void refreshRoom()
+          void refreshGame().catch(() => {})
           break
         case 'MEMBER_LEFT': {
           const self = meRef.current
@@ -263,7 +423,9 @@ export default function RoomPage() {
             navigate('/', { replace: true })
             break
           }
-          mergeEventRoom(event.room)
+          mergeEventRoom(event.room, event.admin)
+          void refreshRoom()
+          void refreshGame().catch(() => {})
           break
         }
         case 'ROOM_CLOSED':
@@ -277,16 +439,25 @@ export default function RoomPage() {
         case 'GAME_CARDS_PLAYED':
         case 'GAME_PASSED':
         case 'GAME_FLUSHED':
-        case 'GAME_CHALLENGED':
-          void refreshGame().catch(() => {
-            if (event.game) {
-              setGame(event.game)
-            }
-          })
+          if (event.game) {
+            applyGame({ game: event.game })
+          }
+          void refreshGame().catch(() => {})
           break
+        case 'GAME_CHALLENGED': {
+          const result = buildChallengeResult(event)
+          if (result) {
+            setChallengeResult(result)
+          }
+          if (event.game) {
+            applyGame({ game: event.game })
+          }
+          void refreshGame().catch(() => {})
+          break
+        }
         case 'GAME_TURN_TIMEOUT':
           if (event.game) {
-            setGame(event.game)
+            applyGame({ game: event.game })
           } else {
             void refreshGame().catch(() => {})
           }
@@ -297,19 +468,20 @@ export default function RoomPage() {
         case 'GAME_ENDED':
         case 'GAME_ABORTED':
           if (event.game) {
-            setGame(event.game)
+            applyGame({ game: event.game })
           } else {
             void refreshGame().catch(() => {})
           }
           if (event.type === 'GAME_PLAYER_REMOVED') {
             void refreshGame().catch(() => {})
+            void refreshRoom()
           }
           break
         default:
-          mergeEventRoom(event.room)
+          mergeEventRoom(event.room, event.admin)
       }
     },
-    [appendFeedItem, applyRoom, navigate, refreshGame, roomCode],
+    [applyGame, applyRoom, navigate, refreshGame, refreshRoom, roomCode, showPlayerSpeech],
   )
 
   useEffect(() => {
@@ -396,20 +568,17 @@ export default function RoomPage() {
     try {
       let displayName = getDisplayName()
       if (isGuest) {
-        displayName = setDisplayName(nameDraft)
-        if (!displayName) {
-          setError('Name is required')
-          setPending(false)
-          return
-        }
+        displayName = resolveDisplayName(nameDraft)
+        setNameDraft(displayName)
         const actor = await actorApi.getMe()
         setMe(actor)
       } else {
         displayName = user?.name || displayName
       }
+      const avatarImageId = setAvatarImageId(avatarDraft)
       const joined = asSpectator
-        ? await roomsApi.spectateRoom(roomCode, displayName)
-        : await roomsApi.joinRoom(roomCode, displayName)
+        ? await roomsApi.spectateRoom(roomCode, displayName, avatarImageId)
+        : await roomsApi.joinRoom(roomCode, displayName, avatarImageId)
       applyRoom(joined)
     } catch (err) {
       setError(joinRoomErrorMessage(err, { asSpectator }))
@@ -438,18 +607,6 @@ export default function RoomPage() {
       })
       return roomsApi.getRoom(roomCode)
     })
-  }
-
-  async function onDelete() {
-    setError('')
-    setPending(true)
-    try {
-      await roomsApi.deleteRoom(roomCode)
-      navigate('/', { replace: true })
-    } catch (err) {
-      setError(errorMessage(err, 'Could not delete room'))
-      setPending(false)
-    }
   }
 
   async function onStartGame(cardsPerPlayer: number) {
@@ -506,10 +663,28 @@ export default function RoomPage() {
     setRoom(null)
     setGame(null)
     setHand([])
-    setFeedItems([])
+    setSpeechBubbles([])
     setError('Connection unstable — rejoin the room when ready.')
     navigate(`/${roomCode}`, { replace: true })
   }, [navigate, roomCode])
+
+  const leaveAfterRoomDenied = useCallback(
+    (_code: string, message: string) => {
+      roomsApi.leaveRoom(roomCode).catch(() => {})
+      setRoom(null)
+      setGame(null)
+      setHand([])
+      setSpeechBubbles([])
+      setError(message || 'Room is no longer available')
+      navigate(`/${roomCode}`, { replace: true })
+    },
+    [navigate, roomCode],
+  )
+
+  const dismissFinishedGame = useCallback(() => {
+    setGame(null)
+    setHand([])
+  }, [])
 
   if (!ready || loading) {
     return (
@@ -520,7 +695,7 @@ export default function RoomPage() {
   }
 
   if (!room) {
-    const joinDisabled = pending || (isGuest && !nameDraft.trim()) || (!isGuest && !user)
+    const joinDisabled = pending || (!isGuest && !user)
     return (
       <Box component="main" sx={screenSx}>
         <Paper component="form" onSubmit={(event) => onJoin(event, false)} sx={paperSx}>
@@ -535,12 +710,17 @@ export default function RoomPage() {
               autoComplete="nickname"
               value={nameDraft}
               onChange={(event) => setNameDraft(event.target.value)}
-              required
+              placeholder="Leave blank for a random name"
               autoFocus
             />
           ) : (
             <Typography>Playing as {user?.name}</Typography>
           )}
+
+          <AvatarPicker
+            value={avatarDraft}
+            onChange={(id) => setAvatarDraft(setAvatarImageId(id))}
+          />
 
           {error ? <Alert severity="error">{error}</Alert> : null}
 
@@ -575,6 +755,7 @@ export default function RoomPage() {
       onEvent={handleSocketEvent}
       onRoomSync={applyRoom}
       onReconnectFailed={leaveToJoinAfterReconnectFailure}
+      onRoomDenied={leaveAfterRoomDenied}
     >
       <RoomSession
         room={room}
@@ -584,16 +765,29 @@ export default function RoomPage() {
         error={error}
         pending={pending}
         toasts={toasts}
-        feedItems={feedItems}
+        speechBubbles={speechBubbles}
+        challengeResult={challengeResult}
+        onClearChallengeResult={() => setChallengeResult(null)}
+        onDismissFinishedGame={dismissFinishedGame}
         onLock={() => run(() => roomsApi.lockRoom(roomCode))}
         onUnlock={() => run(() => roomsApi.unlockRoom(roomCode))}
         onLeave={onLeave}
         onRemoveMember={onRemoveMember}
-        onDelete={onDelete}
         onStartGame={onStartGame}
         onPlayCards={onPlayCards}
         onPassTurn={onPassTurn}
         onChallenge={onChallenge}
+        onSpeechSent={(text) => {
+          if (!me) {
+            return
+          }
+          showPlayerSpeech({
+            id: `local-${Date.now()}`,
+            actorType: me.type,
+            actorId: me.id,
+            text,
+          })
+        }}
       />
     </RoomRealtimeProvider>
   )
@@ -607,16 +801,20 @@ type RoomSessionProps = {
   error: string
   pending: boolean
   toasts: Toast[]
-  feedItems: FeedItem[]
+  speechBubbles: SpeechBubble[]
+  challengeResult: ChallengeResultInfo | null
+  onClearChallengeResult: () => void
+  /** Drop finished game so lobby is a clean “start new game” table (under / after podium). */
+  onDismissFinishedGame: () => void
   onLock: () => void
   onUnlock: () => void
   onLeave: () => void
   onRemoveMember: (member: RoomMember) => void
-  onDelete: () => void
   onStartGame: (cardsPerPlayer: number) => void
   onPlayCards: (cards: PlayingCard[], declaredRank?: string) => void
   onPassTurn: () => void
   onChallenge: () => void
+  onSpeechSent?: (text: string) => void
 }
 
 function RoomSession({
@@ -627,23 +825,35 @@ function RoomSession({
   error,
   pending,
   toasts,
-  feedItems,
+  speechBubbles,
+  challengeResult,
+  onClearChallengeResult,
+  onDismissFinishedGame,
   onLock,
   onUnlock,
   onLeave,
   onRemoveMember,
-  onDelete,
   onStartGame,
   onPlayCards,
   onPassTurn,
   onChallenge,
+  onSpeechSent,
 }: RoomSessionProps) {
-  const { status: socketStatus, fatal: socketFatal, sendFeedItem } = useRoomRealtime()
+  const { fatal: socketFatal, sendFeedItem } = useRoomRealtime()
+  const { theme } = useGameTheme()
+  const isPhone = useIsPhoneLayout()
+  const screenSx = { ...themeSurfaceSx(theme, 'room'), ...screenLayoutSx }
+  const widePaperSx = themePanelSx(theme, { wide: true })
+  const sectionSx = themeSectionSx(theme)
   const isAdmin = Boolean(room.admin)
+  const speechByActor = Object.fromEntries(
+    speechBubbles.map((bubble) => [bubble.actorKey, bubble.text]),
+  )
   const members = Array.isArray(room.members) ? room.members : []
   const players = seatedMembers(members)
   const playerCount = players.length
   const cardsMax = playerCount >= MIN_PLAYERS ? maxCardsPerPlayer(playerCount) : MIN_CARDS_PER_PLAYER
+  const handSizes = handSizeOptions(playerCount)
   const allPlayersOnline = players.length > 0 && players.every((member) => member.online)
   const gameOver = game?.status === 'FINISHED' || game?.status === 'ABORTED'
   const canStart =
@@ -658,209 +868,713 @@ function RoomSession({
     : null
   const isSpectator = myMembership?.role === 'SPECTATOR'
   const [draft, setDraft] = useState('')
-  const [feedError, setFeedError] = useState('')
+  const [composeOpen, setComposeOpen] = useState(false)
+  const [composeError, setComposeError] = useState('')
   const [sending, setSending] = useState(false)
-  const [cardsPerPlayer, setCardsPerPlayer] = useState(MIN_CARDS_PER_PLAYER)
-  const feedLogRef = useRef<HTMLUListElement | null>(null)
 
   useEffect(() => {
-    setCardsPerPlayer((prev) => Math.min(Math.max(prev, MIN_CARDS_PER_PLAYER), cardsMax))
-  }, [cardsMax])
-
-  useEffect(() => {
-    const el = feedLogRef.current
-    if (el) {
-      el.scrollTop = el.scrollHeight
+    if (!isPhone) {
+      return
     }
-  }, [feedItems])
+    setComposeOpen(false)
+    setComposeError('')
+  }, [isPhone])
+  const [cardsPerPlayer, setCardsPerPlayer] = useState(MIN_CARDS_PER_PLAYER)
+  const [infoOpen, setInfoOpen] = useState(false)
+  const infoRootRef = useRef<HTMLDivElement | null>(null)
+  const [linkCopied, setLinkCopied] = useState(false)
+  const [podiumOpen, setPodiumOpen] = useState(false)
+  const [podiumGame, setPodiumGame] = useState<Game | null>(null)
+  const sawLiveGameRef = useRef(false)
+  const gameInProgress = Boolean(game && !gameOver)
+  const showingPodium = Boolean(podiumGame && podiumOpen)
 
-  function submitFeedItem(event: FormEvent) {
+  // Track that this session played a live game (so late joiners never get a podium).
+  useEffect(() => {
+    if (game && !gameOver) {
+      sawLiveGameRef.current = true
+    }
+    if (!game && !podiumGame) {
+      sawLiveGameRef.current = false
+    }
+  }, [game, gameOver, podiumGame])
+
+  // Snapshot + open lobby podium after challenge reveal (podium is lobby-only).
+  useLayoutEffect(() => {
+    if (!gameOver || !game) {
+      return
+    }
+    if (!sawLiveGameRef.current) {
+      return
+    }
+    if (challengeResult) {
+      return
+    }
+    if (!podiumGame) {
+      setPodiumGame(game)
+    }
+    setPodiumOpen(true)
+    // Drop finished game so the lobby Deal / Start new game controls are live underneath.
+    onDismissFinishedGame()
+  }, [gameOver, game, challengeResult, podiumGame, onDismissFinishedGame])
+
+  // New deal wipes any leftover podium.
+  useEffect(() => {
+    if (!gameInProgress) {
+      return
+    }
+    setPodiumOpen(false)
+    setPodiumGame(null)
+  }, [gameInProgress])
+
+  const dismissPodium = useCallback(() => {
+    setPodiumOpen(false)
+    // Keep podiumGame so the lobby still shows “Start new game” until the next deal.
+  }, [])
+
+  // Finished games leave the shell — lobby + podium (or Start new game after Back).
+  const stayOnTable = Boolean(gameInProgress || challengeResult)
+  const tableStatus = [
+    room.locked ? 'Private table' : 'Open table',
+    isAdmin ? 'you host' : null,
+    isSpectator ? 'watching' : null,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  const dealHint = `${MIN_PLAYERS}–4 players, all ready. Hand sizes: ${MIN_CARDS_PER_PLAYER}, multiples of ${CARDS_PER_PLAYER_STEP}, and max ${cardsMax}.`
+  const waitHint =
+    playerCount < MIN_PLAYERS
+      ? `Waiting for players (${playerCount}/${MIN_PLAYERS})`
+      : !allPlayersOnline
+        ? 'Everyone needs to be ready'
+        : canStart
+          ? 'Ready to deal'
+          : 'Almost ready…'
+
+  useEffect(() => {
+    const options = handSizeOptions(playerCount)
+    setCardsPerPlayer((prev) => (options.includes(prev) ? prev : (options[0] ?? MIN_CARDS_PER_PLAYER)))
+  }, [playerCount])
+
+  // Local panel (no MUI Popover) so it rotates with `.app-orient`.
+  useEffect(() => {
+    if (!infoOpen) {
+      return undefined
+    }
+    function onPointerDown(event: PointerEvent) {
+      const root = infoRootRef.current
+      if (root && event.target instanceof Node && !root.contains(event.target)) {
+        setInfoOpen(false)
+      }
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setInfoOpen(false)
+      }
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [infoOpen])
+
+  function submitSpeech(event: FormEvent) {
     event.preventDefault()
     const text = draft.trim()
     if (!text || sending) {
       return
     }
-    setFeedError('')
+    setComposeError('')
     setSending(true)
     try {
       sendFeedItem(text)
+      onSpeechSent?.(text)
       setDraft('')
+      setComposeOpen(false)
     } catch (err) {
-      setFeedError(errorMessage(err, 'Could not send'))
+      setComposeError(errorMessage(err, 'Could not send'))
     } finally {
       setSending(false)
     }
   }
 
+  const composeFormPaper = (
+    <Paper
+      component="form"
+      onSubmit={submitSpeech}
+      sx={{
+        display: 'grid',
+        gridTemplateColumns: '1fr auto',
+        gap: 1,
+        alignItems: 'center',
+        width: 'min(320px, calc(100% - 24px))',
+        p: 1.25,
+        ...(theme.id === 'pixel-art'
+          ? {
+              borderRadius: 0,
+              bgcolor: '#241810',
+              border: `3px solid ${theme.accent}`,
+              boxShadow: '4px 4px 0 rgb(0 0 0 / 85%)',
+              '& .MuiOutlinedInput-root': {
+                bgcolor: '#1a1210',
+                color: theme.text,
+                borderRadius: 0,
+                '& fieldset': { borderColor: 'rgb(232 184 74 / 55%)', borderWidth: 2 },
+              },
+              '& .MuiInputBase-input': { color: theme.text },
+              '& .MuiButton-contained': {
+                borderRadius: 0,
+                minWidth: 48,
+                bgcolor: theme.namePlate,
+                border: `2px solid ${theme.accent}`,
+                color: theme.text,
+              },
+            }
+          : {
+              borderRadius: 2,
+              boxShadow: '0 12px 28px rgb(0 0 0 / 30%)',
+            }),
+      }}
+    >
+      <TextField
+        size="small"
+        type="text"
+        name="speech"
+        placeholder="Say something…"
+        value={draft}
+        onChange={(event) => setDraft(event.target.value)}
+        disabled={sending}
+        autoComplete="off"
+        autoFocus
+        slotProps={{ htmlInput: { maxLength: 200 } }}
+      />
+      <Button type="submit" variant="contained" disabled={sending || !draft.trim()} aria-label="Send">
+        {sending ? '…' : <SendIcon fontSize="small" />}
+      </Button>
+      {composeError ? (
+        <Typography variant="caption" color="error" sx={{ gridColumn: '1 / -1' }}>
+          {composeError}
+        </Typography>
+      ) : null}
+    </Paper>
+  )
+
+  /**
+   * In-game: portal upright above the system keyboard (CSS rotate cannot move the keyboard).
+   * Target `.app-orient` (not `document.body`) so the form stays visible in browser fullscreen.
+   */
+  const composePortalHost =
+    typeof document !== 'undefined'
+      ? document.querySelector('.app-orient') || document.body
+      : null
+  const gameComposePortal =
+    !isPhone && composeOpen && composePortalHost
+      ? createPortal(
+          <Box
+            sx={{
+              position: 'fixed',
+              left: 0,
+              right: 0,
+              bottom: 0,
+              zIndex: 10000,
+              display: 'flex',
+              justifyContent: 'center',
+              p: 1.5,
+              pb: 'max(12px, env(safe-area-inset-bottom))',
+              pointerEvents: 'none',
+              '& > *': { pointerEvents: 'auto', width: 'min(420px, 100%)' },
+            }}
+          >
+            {composeFormPaper}
+          </Box>,
+          composePortalHost,
+        )
+      : null
+
+  const lobbyComposeForm = !isPhone && composeOpen ? composeFormPaper : null
+
+  const chatFab = isPhone ? null : (
+    <Fab
+      size="medium"
+      color="inherit"
+      aria-label={composeOpen ? 'Close message' : 'Send message'}
+      aria-expanded={composeOpen}
+      onClick={() => {
+        setComposeError('')
+        setComposeOpen((open) => !open)
+      }}
+      sx={{
+        bgcolor: theme.panel,
+        color: theme.text,
+        border: `1px solid ${theme.panelBorder}`,
+        boxShadow: '0 8px 20px rgb(0 0 0 / 40%)',
+        '&:hover': {
+          bgcolor: theme.panel,
+          borderColor: theme.accent,
+          color: theme.accent,
+        },
+      }}
+    >
+      {composeOpen ? <CloseIcon /> : <ChatBubbleIcon />}
+    </Fab>
+  )
+
+  const toastStack = (inGame: boolean) => (
+    <Stack
+      spacing={1}
+      useFlexGap
+      className={inGame ? 'game-orient__toasts' : undefined}
+      sx={
+        inGame
+          ? { width: 'min(280px, calc(100% - 32px))' }
+          : {
+              position: 'fixed',
+              right: 16,
+              bottom: composeOpen ? 140 : 80,
+              zIndex: 20,
+              width: 'min(calc(100% - 32px), 280px)',
+            }
+      }
+      aria-live="polite"
+    >
+      {toasts.map((toast) => (
+        <Alert
+          key={toast.id}
+          severity="info"
+          variant="filled"
+          sx={{ bgcolor: '#1c1915', color: '#f6f1e7' }}
+        >
+          {toast.text}
+        </Alert>
+      ))}
+    </Stack>
+  )
+
+  /** Phone: empty (timer / sound / fullscreen are top-right). Desktop: chat + theme. */
+  const gameCornerDock = isPhone ? null : (
+    <Box className="game-orient__dock">
+      {chatFab}
+      <UtilityMenu>
+        <ThemePicker />
+      </UtilityMenu>
+    </Box>
+  )
+
+  /** Lobby: chat at bottom-right; sound / fullscreen stay on the global top-right dock. */
+  const lobbyComposeControls = (
+    <Box className="page-corner-dock">
+      {lobbyComposeForm}
+      {isPhone ? null : (
+        <>
+          {chatFab}
+          <UtilityMenu>
+            <ThemePicker />
+          </UtilityMenu>
+        </>
+      )}
+    </Box>
+  )
+
+  const tableGame = game
+
+  if (stayOnTable && tableGame) {
+    return (
+      <Box component="main" className="game-orient">
+        {/* Relative shell so disablePortal dialogs cover / rotate with the table. */}
+        <Box sx={{ position: 'relative', width: '100%', height: '100%' }}>
+          <GameTable
+            game={tableGame}
+            hand={hand}
+            me={me}
+            watchOnly={isSpectator || Boolean(challengeResult) || gameOver}
+            pending={pending || Boolean(challengeResult)}
+            speechByActor={speechByActor}
+            onPlayCards={onPlayCards}
+            onPassTurn={onPassTurn}
+            onChallenge={onChallenge}
+            header={
+              <IconButton
+                className="game-table__back"
+                aria-label="Leave room"
+                disabled={pending}
+                onClick={onLeave}
+                sx={{
+                  width: 40,
+                  height: 40,
+                  color: 'var(--gt-text)',
+                  bgcolor: 'var(--gt-panel)',
+                  border: '1px solid var(--gt-panel-border)',
+                  boxShadow: '0 4px 12px rgb(0 0 0 / 35%)',
+                  '&:hover': {
+                    bgcolor: 'var(--gt-panel)',
+                    borderColor: 'var(--gt-accent)',
+                    color: 'var(--gt-accent)',
+                  },
+                }}
+              >
+                <ArrowBackIosNewIcon fontSize="small" />
+              </IconButton>
+            }
+          />
+          <ChallengeResultPopup result={challengeResult} onDone={onClearChallengeResult} />
+          {gameCornerDock}
+          {gameComposePortal}
+          {toastStack(true)}
+        </Box>
+      </Box>
+    )
+  }
+
   return (
-    <Box component="main" sx={{ ...screenSx, alignContent: 'center' }}>
-      <Box
+    <Box component="main" sx={{ ...screenSx, alignContent: 'center', justifyItems: 'center', position: 'relative' }}>
+      <GamePodiumPopup game={podiumGame} open={showingPodium} onBack={dismissPodium} />
+      <Link
+        component={RouterLink}
+        to="/"
         sx={{
-          display: 'grid',
-          gridTemplateColumns: {
-            xs: '1fr',
-            md: 'minmax(0, 560px) minmax(260px, 320px)',
-          },
-          gap: 2,
-          width: 'min(100%, 920px)',
-          alignItems: 'stretch',
+          position: 'absolute',
+          top: 16,
+          left: 16,
+          zIndex: 5,
+          fontWeight: 800,
+          color: theme.id === 'pixel-art' ? theme.accent : 'primary.main',
+          textShadow: '0 1px 2px rgb(0 0 0 / 55%)',
         }}
       >
-        <Paper sx={widePaperSx} component="section">
-          <Stack direction="row" spacing={2} useFlexGap sx={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
-            <Box>
-              <Typography variant="overline">Room</Typography>
-              <Typography variant="h1">{room.code}</Typography>
-              <Typography>
-                {room.locked ? 'locked' : 'open'}
-                {isAdmin ? ' · you are admin' : ''}
-                {isSpectator ? ' · spectating' : ''}
-                {' · '}
-                {socketStatus}
+        Lobby
+      </Link>
+
+      <Paper sx={{ ...widePaperSx, width: 'min(100%, 560px)', position: 'relative' }} component="section">
+          <Box
+            ref={infoRootRef}
+            sx={{ position: 'absolute', top: 10, right: 10, zIndex: 2 }}
+          >
+            <IconButton
+              aria-label="Table info"
+              aria-expanded={infoOpen}
+              size="small"
+              onClick={() => setInfoOpen((open) => !open)}
+              sx={{
+                color: theme.id === 'pixel-art' ? theme.accent : 'text.secondary',
+              }}
+            >
+              <InfoOutlinedIcon fontSize="small" />
+            </IconButton>
+            {infoOpen ? (
+              <Paper
+                elevation={8}
+                sx={
+                  theme.id === 'pixel-art'
+                    ? {
+                        position: 'absolute',
+                        top: 'calc(100% + 6px)',
+                        right: 0,
+                        borderRadius: 0,
+                        bgcolor: '#241810',
+                        color: theme.text,
+                        border: `2px solid ${theme.accent}`,
+                        p: 1.5,
+                        maxWidth: 280,
+                        width: 'max-content',
+                      }
+                    : {
+                        position: 'absolute',
+                        top: 'calc(100% + 6px)',
+                        right: 0,
+                        p: 1.5,
+                        maxWidth: 280,
+                        width: 'max-content',
+                      }
+                }
+              >
+                <Stack spacing={0.75} useFlexGap>
+                  <Typography variant="body2">{tableStatus}</Typography>
+                  <Typography variant="body2">{dealHint}</Typography>
+                  {!canStart || !isAdmin ? (
+                    <Typography variant="body2">{waitHint}</Typography>
+                  ) : null}
+                </Stack>
+              </Paper>
+            ) : null}
+          </Box>
+
+          <Box sx={{ pr: 4 }}>
+            <Typography variant="overline">Table</Typography>
+            <Stack direction="row" spacing={0.5} useFlexGap sx={{ alignItems: 'center' }}>
+              <Typography variant="h1" sx={{ m: 0 }}>
+                {room.code}
               </Typography>
-            </Box>
-            <Link component={RouterLink} to="/">
-              Lobby
-            </Link>
-          </Stack>
+              <Tooltip title={linkCopied ? 'Link copied' : 'Copy invite link'}>
+                <IconButton
+                  size="small"
+                  aria-label="Copy invite link"
+                  onClick={async () => {
+                    const url = `${window.location.origin}/${room.code}`
+                    try {
+                      await navigator.clipboard.writeText(url)
+                      setLinkCopied(true)
+                      window.setTimeout(() => setLinkCopied(false), 1600)
+                    } catch {
+                      // Fallback for older browsers / denied clipboard
+                      window.prompt('Copy invite link', url)
+                    }
+                  }}
+                  sx={{
+                    color: theme.id === 'pixel-art' ? theme.accent : 'primary.main',
+                    mt: 0.25,
+                  }}
+                >
+                  <ContentCopyIcon fontSize="small" />
+                </IconButton>
+              </Tooltip>
+            </Stack>
+          </Box>
 
           {socketFatal ? (
             <Alert severity="error">
-              {socketFatal}. Go to Lobby and join again if you were timed out.
+              Connection lost. Head back to the lobby and rejoin.
             </Alert>
           ) : null}
           {error ? <Alert severity="error">{error}</Alert> : null}
 
           <Box sx={sectionSx}>
             <Typography variant="h6" component="h2" sx={{ m: 0, fontSize: '1.05rem' }}>
-              Players
+              At the table
             </Typography>
-            <Stack spacing={1} useFlexGap component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>
+            <Box
+              component="ul"
+              sx={{
+                listStyle: 'none',
+                m: 0,
+                p: 0,
+                display: 'flex',
+                flexWrap: 'wrap',
+                justifyContent: 'center',
+                gap: 2,
+              }}
+            >
               {members.map((member) => {
                 const key = actorKey(member.actorType, member.actorId)
                 const isSelf = myKey != null && key === myKey
+                const tag = seatTag(member)
+                const label = memberLabel(member)
+                const speech = speechByActor[key]
+                const portrait = avatarUrl(member.avatarImageId)
+                const canKick = isAdmin && !isSelf
+                const ready = Boolean(member.online)
                 return (
-                  <Box key={key} component="li" sx={memberRowSx}>
-                    <Typography component="span">
-                      {memberLabel(member)}
-                      {isSelf ? (
-                        <Typography component="span" color="text.secondary">
-                          {' '}
-                          · you
-                        </Typography>
-                      ) : null}
-                      <Typography component="span" color="text.secondary">
-                        {' '}
-                        · {member.role}
-                      </Typography>
-                    </Typography>
-                    <Stack direction="row" spacing={1.25} useFlexGap sx={{ alignItems: 'center', flexShrink: 0 }}>
-                      <Chip
-                        size="small"
-                        label={member.online ? 'online' : 'offline'}
-                        color={member.online ? 'primary' : 'default'}
-                        variant="outlined"
-                      />
-                      {isAdmin && !isSelf ? (
-                        <Button
+                  <Box
+                    key={key}
+                    component="li"
+                    sx={{
+                      position: 'relative',
+                      width: 92,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      gap: 0.75,
+                    }}
+                  >
+                    {speech ? (
+                      <Box
+                        sx={{
+                          position: 'absolute',
+                          left: '50%',
+                          bottom: '100%',
+                          zIndex: 2,
+                          transform: 'translateX(-50%)',
+                          mb: 0.5,
+                        }}
+                      >
+                        <SpeechBubble text={speech} maxWidth="min(220px, 70vw)" />
+                      </Box>
+                    ) : null}
+                    <Box
+                      sx={{
+                        position: 'relative',
+                        width: 72,
+                        height: 72,
+                        borderRadius: '50%',
+                        '&:hover .table-seat__kick': {
+                          opacity: 1,
+                          pointerEvents: 'auto',
+                        },
+                      }}
+                    >
+                      <Avatar
+                        src={portrait || undefined}
+                        alt=""
+                        title={`${label}${ready ? ' · ready' : ' · away'}${isSelf ? ' · you' : ''} · ${tag}`}
+                        sx={{
+                          width: 72,
+                          height: 72,
+                          bgcolor: '#2f6b3a',
+                          border: `3px solid ${ready ? '#3ecf6a' : '#e04545'}`,
+                          boxShadow: ready
+                            ? '0 0 0 2px rgb(62 207 106 / 25%)'
+                            : '0 0 0 2px rgb(224 69 69 / 20%)',
+                          '& img': { imageRendering: 'pixelated', objectFit: 'cover' },
+                        }}
+                      >
+                        {(label || '?').slice(0, 1).toUpperCase()}
+                      </Avatar>
+                      {canKick ? (
+                        <IconButton
+                          className="table-seat__kick"
                           type="button"
                           size="small"
-                          color="error"
-                          variant="contained"
+                          aria-label={`Remove ${label}`}
                           disabled={pending}
                           onClick={() => onRemoveMember(member)}
+                          sx={{
+                            position: 'absolute',
+                            top: -6,
+                            right: -6,
+                            width: 26,
+                            height: 26,
+                            opacity: 0,
+                            pointerEvents: 'none',
+                            bgcolor: '#c62828',
+                            color: '#fff',
+                            border: `2px solid ${theme.accent}`,
+                            borderRadius: theme.id === 'pixel-art' ? 0 : '50%',
+                            boxShadow: '0 2px 6px rgb(0 0 0 / 45%)',
+                            transition: 'opacity 0.12s ease',
+                            '&:hover': {
+                              bgcolor: '#b71c1c',
+                            },
+                            '&.Mui-disabled': {
+                              opacity: 0.35,
+                              bgcolor: '#c62828',
+                              color: '#fff',
+                            },
+                          }}
                         >
-                          Remove
-                        </Button>
+                          <CloseIcon sx={{ fontSize: 16 }} />
+                        </IconButton>
                       ) : null}
-                    </Stack>
+                    </Box>
+                    <Typography
+                      component="span"
+                      noWrap
+                      title={label}
+                      sx={{
+                        maxWidth: 92,
+                        fontWeight: 700,
+                        fontSize: '0.8rem',
+                        textAlign: 'center',
+                        lineHeight: 1.2,
+                      }}
+                    >
+                      {label}
+                      {isSelf ? ' · you' : ''}
+                    </Typography>
+                    <Typography
+                      component="span"
+                      sx={{
+                        fontSize: '0.68rem',
+                        color: 'text.secondary',
+                        textTransform: 'uppercase',
+                        letterSpacing: '0.04em',
+                        lineHeight: 1,
+                      }}
+                    >
+                      {tag}
+                    </Typography>
                   </Box>
                 )
               })}
-            </Stack>
+            </Box>
           </Box>
 
           <Box sx={sectionSx}>
             <Typography variant="h6" component="h2" sx={{ m: 0, fontSize: '1.05rem' }}>
-              Game
+              Deal
             </Typography>
-            {game && !gameOver ? (
-              <GamePanel
-                game={game}
-                hand={hand}
-                me={me}
-                watchOnly={isSpectator}
-                pending={pending}
-                onPlayCards={onPlayCards}
-                onPassTurn={onPassTurn}
-                onChallenge={onChallenge}
-              />
-            ) : (
-              <>
-                {gameOver && game ? <WinnersSummary game={game} /> : null}
-                <Typography color="text.secondary">
-                  Needs {MIN_PLAYERS}–4 seated players, all online. Deal {MIN_CARDS_PER_PLAYER}–
-                  {playerCount >= MIN_PLAYERS ? cardsMax : '…'} cards each from one deck.
-                </Typography>
-                {isAdmin ? (
-                  <Stack spacing={1.25} useFlexGap>
-                    <FormControl fullWidth size="small" disabled={pending || playerCount < MIN_PLAYERS}>
-                      <InputLabel id="cards-per-player-label">Cards per player</InputLabel>
-                      <Select
-                        labelId="cards-per-player-label"
-                        label="Cards per player"
-                        value={cardsPerPlayer}
-                        onChange={(event) => setCardsPerPlayer(Number(event.target.value))}
-                        sx={{ bgcolor: '#fffdf8' }}
-                      >
-                        {Array.from(
-                          { length: Math.max(0, cardsMax - MIN_CARDS_PER_PLAYER + 1) },
-                          (_, index) => MIN_CARDS_PER_PLAYER + index,
-                        ).map((value) => (
-                          <MenuItem key={value} value={value}>
-                            {value}
-                          </MenuItem>
-                        ))}
-                      </Select>
-                    </FormControl>
+            <Stack spacing={1.25} useFlexGap>
+              <FormControl
+                fullWidth
+                size="small"
+                disabled={!isAdmin || pending || playerCount < MIN_PLAYERS || handSizes.length === 0}
+              >
+                <InputLabel id="cards-per-player-label">Hand size</InputLabel>
+                <Select
+                  labelId="cards-per-player-label"
+                  label="Hand size"
+                  value={handSizes.includes(cardsPerPlayer) ? cardsPerPlayer : (handSizes[0] ?? '')}
+                  onChange={(event) => setCardsPerPlayer(Number(event.target.value))}
+                  sx={
+                    theme.id === 'pixel-art'
+                      ? {
+                          bgcolor: '#1a1210',
+                          color: theme.text,
+                          borderRadius: 0,
+                          '.MuiSelect-select': {
+                            color: theme.text,
+                            WebkitTextFillColor: theme.text,
+                          },
+                        }
+                      : { bgcolor: '#fffdf8' }
+                  }
+                  MenuProps={
+                    theme.id === 'pixel-art'
+                      ? {
+                          PaperProps: {
+                            sx: {
+                              bgcolor: '#241810',
+                              color: theme.text,
+                              border: `2px solid ${theme.accent}`,
+                              borderRadius: 0,
+                            },
+                          },
+                        }
+                      : undefined
+                  }
+                >
+                  {handSizes.map((value) => (
+                    <MenuItem key={value} value={value}>
+                      {value} cards
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+              {isAdmin ? (
+                <Tooltip title={!canStart ? waitHint : ''}>
+                  <span>
                     <Button
                       type="button"
                       variant="contained"
-                      disabled={pending || !canStart}
+                      disabled={pending || !canStart || handSizes.length === 0}
                       onClick={() => onStartGame(cardsPerPlayer)}
+                      fullWidth
                     >
-                      {pending ? 'Starting…' : gameOver ? 'Restart game' : 'Start game'}
+                      {pending
+                        ? 'Dealing…'
+                        : podiumGame
+                          ? 'Start new game'
+                          : 'Start game'}
                     </Button>
-                    {!canStart ? (
-                      <Typography color="text.secondary">
-                        {playerCount < MIN_PLAYERS
-                          ? `Waiting for players (${playerCount}/${MIN_PLAYERS})`
-                          : !allPlayersOnline
-                            ? 'All players must be online'
-                            : 'Cannot start yet'}
-                      </Typography>
-                    ) : null}
-                  </Stack>
-                ) : (
-                  <Typography color="text.secondary">
-                    {gameOver
-                      ? 'Game over — waiting for admin to restart.'
-                      : 'Waiting for admin to start the game.'}
-                  </Typography>
-                )}
-              </>
-            )}
+                  </span>
+                </Tooltip>
+              ) : (
+                <Typography variant="body2" color="text.secondary">
+                  Host picks hand size and deals
+                </Typography>
+              )}
+            </Stack>
           </Box>
 
           <Stack direction="row" spacing={1.25} useFlexGap sx={{ flexWrap: 'wrap' }}>
             {isAdmin ? (
               room.locked ? (
                 <Button type="button" variant="contained" disabled={pending} onClick={onUnlock}>
-                  Unlock
+                  Open table
                 </Button>
               ) : (
                 <Button type="button" variant="contained" disabled={pending} onClick={onLock}>
-                  Lock
+                  Close table
                 </Button>
               )
             ) : null}
@@ -871,548 +1585,14 @@ function RoomSession({
               disabled={pending}
               onClick={onLeave}
             >
-              Leave room
+              Leave
             </Button>
           </Stack>
-          {isAdmin && game ? (
-            <Typography color="text.secondary">
-              {room.locked
-                ? 'Locked — no one can join (including spectators).'
-                : 'Unlocked — newcomers can spectate only while the game runs.'}
-            </Typography>
-          ) : null}
-
-          <Box sx={sectionSx}>
-            <Typography variant="h6" component="h2" sx={{ m: 0, fontSize: '1.05rem' }}>
-              Danger zone
-            </Typography>
-            <Button
-              type="button"
-              color="error"
-              variant="contained"
-              disabled={pending}
-              onClick={onDelete}
-            >
-              Delete room (super admin)
-            </Button>
-          </Box>
         </Paper>
 
-        <Paper
-          component="aside"
-          aria-label="Room feed"
-          sx={{
-            display: 'grid',
-            gridTemplateRows: 'auto 1fr auto',
-            gap: 1.5,
-            minHeight: { xs: 280, md: 420 },
-            maxHeight: { xs: 360, md: 'min(70vh, 640px)' },
-            width: '100%',
-            p: 2.5,
-            borderRadius: 2,
-            boxShadow: '0 18px 40px rgb(0 0 0 / 25%)',
-          }}
-        >
-          <Box>
-            <Typography variant="h6" component="h2" sx={{ m: 0, fontSize: '1.05rem' }}>
-              Feed
-            </Typography>
-            <Typography variant="caption" color="text.secondary">
-              Live only — last 50, includes system notices
-            </Typography>
-          </Box>
-
-          <Box
-            component="ul"
-            ref={feedLogRef}
-            sx={{
-              listStyle: 'none',
-              m: 0,
-              p: 1.25,
-              overflowY: 'auto',
-              display: 'grid',
-              gap: 1.25,
-              alignContent: 'start',
-              bgcolor: '#fffdf8',
-              border: 1,
-              borderColor: 'divider',
-              borderRadius: 1,
-            }}
-          >
-            {feedItems.length === 0 ? (
-              <Box component="li">
-                <Typography color="text.secondary" variant="body2">
-                  No messages yet.
-                </Typography>
-              </Box>
-            ) : (
-              feedItems.map((message) => (
-                <Box component="li" key={message.id}>
-                  {message.kind === 'system' ? (
-                    <Stack direction="row" spacing={1} useFlexGap sx={{ justifyContent: 'space-between', alignItems: 'baseline' }}>
-                      <Typography variant="body2" color="text.secondary" sx={{ fontStyle: 'italic' }}>
-                        {message.text}
-                      </Typography>
-                      <Typography
-                        component="time"
-                        dateTime={message.createdAt}
-                        variant="caption"
-                        color="text.secondary"
-                        sx={{ flexShrink: 0 }}
-                      >
-                        {formatFeedTime(message.createdAt)}
-                      </Typography>
-                    </Stack>
-                  ) : (
-                    <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'baseline', wordBreak: 'break-word' }}>
-                      <Typography component="span" sx={{ fontWeight: 700, color: '#8a6a2f' }}>
-                        {message.displayName || `${message.actorType}:${message.actorId}`}:
-                      </Typography>
-                      <Typography component="span" variant="body2" sx={{ flex: '1 1 auto' }}>
-                        {message.text}
-                      </Typography>
-                      <Typography
-                        component="time"
-                        dateTime={message.createdAt}
-                        variant="caption"
-                        color="text.secondary"
-                        sx={{ ml: 'auto', flexShrink: 0 }}
-                      >
-                        {formatFeedTime(message.createdAt)}
-                      </Typography>
-                    </Stack>
-                  )}
-                </Box>
-              ))
-            )}
-          </Box>
-
-          {feedError ? <Alert severity="error">{feedError}</Alert> : null}
-
-          <Box
-            component="form"
-            onSubmit={submitFeedItem}
-            sx={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 1, alignItems: 'center' }}
-          >
-            <TextField
-              type="text"
-              name="feed"
-              slotProps={{ htmlInput: { maxLength: 500 } }}
-              placeholder="Say something…"
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-              disabled={sending}
-              autoComplete="off"
-            />
-            <Button type="submit" variant="contained" disabled={sending || !draft.trim()}>
-              {sending ? '…' : 'Send'}
-            </Button>
-          </Box>
-        </Paper>
-      </Box>
-
-      <Stack
-        spacing={1}
-        useFlexGap
-        sx={{
-          position: 'fixed',
-          right: 16,
-          bottom: 16,
-          zIndex: 20,
-          width: 'min(calc(100% - 32px), 280px)',
-        }}
-        aria-live="polite"
-      >
-        {toasts.map((toast) => (
-          <Alert
-            key={toast.id}
-            severity="info"
-            variant="filled"
-            sx={{ bgcolor: '#1c1915', color: '#f6f1e7' }}
-          >
-            {toast.text}
-          </Alert>
-        ))}
-      </Stack>
+      {lobbyComposeControls}
+      {toastStack(false)}
     </Box>
   )
 }
 
-function useActionCountdown(actionDeadlineAt: string | null | undefined) {
-  const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null)
-
-  useEffect(() => {
-    if (!actionDeadlineAt) {
-      setRemainingSeconds(null)
-      return undefined
-    }
-    const deadlineMs = Date.parse(actionDeadlineAt)
-    if (Number.isNaN(deadlineMs)) {
-      setRemainingSeconds(null)
-      return undefined
-    }
-    const tick = () => {
-      setRemainingSeconds(Math.max(0, Math.ceil((deadlineMs - Date.now()) / 1000)))
-    }
-    tick()
-    const id = window.setInterval(tick, 250)
-    return () => window.clearInterval(id)
-  }, [actionDeadlineAt])
-
-  return remainingSeconds
-}
-
-function winnerKeys(game: Game) {
-  return Array.isArray(game?.winners)
-    ? game.winners.map((actor) => actorKey(actor.actorType, actor.actorId))
-    : []
-}
-
-function WinnersSummary({ game }: { game: Game }) {
-  const winners = winnerKeys(game)
-  const players = Array.isArray(game.players) ? game.players : []
-  const labels = winners.map((key) => {
-    const player = players.find((p) => actorKey(p.actorType, p.actorId) === key)
-    return player?.displayName || key
-  })
-  return (
-    <Box sx={sectionSx}>
-      <Typography>Game over</Typography>
-      {labels.length === 0 ? (
-        <Typography color="text.secondary">No winners recorded.</Typography>
-      ) : (
-        <Stack spacing={1} useFlexGap component="ol" sx={{ listStyle: 'none', m: 0, p: 0 }}>
-          {labels.map((label, index) => (
-            <Box key={`${label}-${index}`} component="li" sx={memberRowSx}>
-              <Typography component="span">
-                #{index + 1} {label}
-              </Typography>
-            </Box>
-          ))}
-        </Stack>
-      )}
-    </Box>
-  )
-}
-
-type GamePanelProps = {
-  game: Game
-  hand: PlayingCard[]
-  me: Actor | null
-  watchOnly?: boolean
-  pending: boolean
-  onPlayCards?: (cards: PlayingCard[], declaredRank?: string) => void
-  onPassTurn?: () => void
-  onChallenge?: () => void
-}
-
-function GamePanel({
-  game,
-  hand,
-  me,
-  watchOnly = false,
-  pending,
-  onPlayCards,
-  onPassTurn,
-  onChallenge,
-}: GamePanelProps) {
-  const myKey = me ? actorKey(me.type, me.id) : null
-  const leadKey = game.lead ? actorKey(game.lead.actorType, game.lead.actorId) : null
-  const currentKey = game.currentPlayer
-    ? actorKey(game.currentPlayer.actorType, game.currentPlayer.actorId)
-    : null
-  const lastPlayKey = game.lastPlayActor
-    ? actorKey(game.lastPlayActor.actorType, game.lastPlayActor.actorId)
-    : null
-  const pendingEmptyKey = game.pendingEmptyActor
-    ? actorKey(game.pendingEmptyActor.actorType, game.pendingEmptyActor.actorId)
-    : null
-  const outKeys = new Set(winnerKeys(game))
-  const seatedPlayer =
-    myKey != null &&
-    Array.isArray(game.players) &&
-    game.players.some(
-      (player) =>
-        actorKey(player.actorType, player.actorId) === myKey && player.status !== 'OUT',
-    )
-  const isSpectator = watchOnly || !seatedPlayer
-  const isMyTurn = !isSpectator && myKey != null && myKey === currentKey
-  const isNewRound = game.roundStatus === 'NEW_ROUND'
-  const canPass = isMyTurn && !isNewRound
-  const showChallenge =
-    !isSpectator && !isNewRound && (game.pileCardCount ?? 0) > 0 && lastPlayKey != null
-  const isLastPlayActor = myKey != null && lastPlayKey != null && myKey === lastPlayKey
-  const canChallenge = showChallenge && !isLastPlayActor
-  const players = Array.isArray(game.players) ? game.players : []
-  const [selected, setSelected] = useState<number[]>([])
-  const [declaredRank, setDeclaredRank] = useState(game.declaredRank || 'ACE')
-  const remainingSeconds = useActionCountdown(game.actionDeadlineAt)
-
-  useEffect(() => {
-    setSelected([])
-    if (game.declaredRank) {
-      setDeclaredRank(game.declaredRank)
-    }
-  }, [game.revision, game.declaredRank, hand])
-
-  function cardKey(card: PlayingCard, index: number) {
-    return `${card.rank}-${card.suit}-${index}`
-  }
-
-  function toggleCard(index: number) {
-    setSelected((prev) => {
-      if (prev.includes(index)) {
-        return prev.filter((i) => i !== index)
-      }
-      if (prev.length >= 4) {
-        return prev
-      }
-      return [...prev, index]
-    })
-  }
-
-  function submitPlay(event: FormEvent) {
-    event.preventDefault()
-    if (selected.length === 0 || pending) {
-      return
-    }
-    const cards = selected.map((index) => hand[index]).filter(Boolean)
-    onPlayCards?.(cards, isNewRound ? declaredRank : undefined)
-  }
-
-  return (
-    <div className="game-panel">
-      <Typography>
-        {game.status}
-        {game.roundStatus ? ` · ${game.roundStatus}` : ''}
-        {game.declaredRank ? ` · claim ${formatRank(game.declaredRank)}` : ''}
-        {' · '}
-        pile {game.pileCardCount ?? 0}
-        {game.lastPlayCardCount ? ` · last +${game.lastPlayCardCount}` : ''}
-        {game.outOfPlayCount && game.outOfPlayCount > 0
-          ? ` · ${game.outOfPlayCount} out of play`
-          : ''}
-      </Typography>
-      {remainingSeconds != null ? (
-        <Typography
-          color={remainingSeconds <= 5 ? 'text.primary' : 'text.secondary'}
-          aria-live="polite"
-        >
-          {isNewRound ? 'Lead must open' : 'Action'} in {remainingSeconds}s
-          {game.turnTimeoutSeconds ? ` / ${game.turnTimeoutSeconds}s` : ''}
-        </Typography>
-      ) : null}
-      {isSpectator ? (
-        <Typography color="text.secondary">
-          Spectating — public table only (no hand, no plays).
-        </Typography>
-      ) : (
-        <Typography color={isMyTurn ? 'text.primary' : 'text.secondary'}>
-          {isMyTurn
-            ? isNewRound
-              ? 'Your turn — open with 1–4 cards and a declared rank.'
-              : 'Your turn — play 1–4 cards or pass.'
-            : showChallenge
-              ? isLastPlayActor
-                ? 'Others may challenge your last play.'
-                : 'You can challenge the last play.'
-              : 'Not your turn.'}
-        </Typography>
-      )}
-      {outKeys.size > 0 ? (
-        <Typography color="text.secondary">
-          Winners so far:{' '}
-          {winnerKeys(game)
-            .map((key) => {
-              const player = players.find((p) => actorKey(p.actorType, p.actorId) === key)
-              return player?.displayName || key
-            })
-            .join(', ')}
-        </Typography>
-      ) : null}
-      <Stack spacing={1} useFlexGap component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>
-        {players.map((player) => {
-          const key = actorKey(player.actorType, player.actorId)
-          return (
-            <Box key={key} component="li" sx={memberRowSx}>
-              <Typography component="span">
-                {player.displayName || key}
-                {myKey === key ? (
-                  <Typography component="span" color="text.secondary">
-                    {' '}
-                    · you
-                  </Typography>
-                ) : null}
-                {leadKey === key ? (
-                  <Typography component="span" color="text.secondary">
-                    {' '}
-                    · lead
-                  </Typography>
-                ) : null}
-                {currentKey === key ? (
-                  <Typography component="span" color="text.secondary">
-                    {' '}
-                    · turn
-                  </Typography>
-                ) : null}
-                {pendingEmptyKey === key ? (
-                  <Typography component="span" color="text.secondary">
-                    {' '}
-                    · pending out
-                  </Typography>
-                ) : null}
-              </Typography>
-              <Stack direction="row" spacing={1.25} useFlexGap sx={{ alignItems: 'center', flexShrink: 0 }}>
-                <Chip size="small" label={player.status} variant="outlined" />
-                <Typography color="text.secondary" variant="body2">
-                  {player.cardCount} cards
-                </Typography>
-              </Stack>
-            </Box>
-          )
-        })}
-      </Stack>
-      {isSpectator ? null : (
-        <>
-          <div className="hand">
-            <h3 className="hand__title">Your hand</h3>
-            {hand.length === 0 ? (
-              <Typography color="text.secondary">No cards left.</Typography>
-            ) : (
-              <ul className="hand__cards">
-                {hand.map((card, index) => {
-                  const active = selected.includes(index)
-                  return (
-                    <li key={cardKey(card, index)}>
-                      <button
-                        type="button"
-                        className={active ? 'playing-card playing-card--selected' : 'playing-card'}
-                        disabled={pending}
-                        onClick={() => toggleCard(index)}
-                      >
-                        <span className="playing-card__rank">{formatRank(card.rank)}</span>
-                        <span className="playing-card__suit">{formatSuit(card.suit)}</span>
-                      </button>
-                    </li>
-                  )
-                })}
-              </ul>
-            )}
-          </div>
-          <Box component="form" onSubmit={submitPlay} sx={{ display: 'grid', gap: 1.25 }}>
-            {isNewRound ? (
-              <FormControl fullWidth size="small" disabled={pending}>
-                <InputLabel id="declared-rank-label">Declared rank</InputLabel>
-                <Select
-                  labelId="declared-rank-label"
-                  label="Declared rank"
-                  value={declaredRank}
-                  onChange={(event) => setDeclaredRank(event.target.value)}
-                  sx={{ bgcolor: '#fffdf8' }}
-                >
-                  {RANKS.map((rank) => (
-                    <MenuItem key={rank} value={rank}>
-                      {formatRank(rank)}
-                    </MenuItem>
-                  ))}
-                </Select>
-              </FormControl>
-            ) : (
-              <Typography color="text.secondary">
-                Claiming {formatRank(game.declaredRank)}
-              </Typography>
-            )}
-            <Stack direction="row" spacing={1.25} useFlexGap sx={{ flexWrap: 'wrap' }}>
-              <Button
-                type="submit"
-                variant="contained"
-                disabled={pending || selected.length === 0 || hand.length === 0}
-              >
-                {pending ? 'Playing…' : `Play ${selected.length || ''} card(s)`}
-              </Button>
-              {canPass ? (
-                <Button
-                  type="button"
-                  variant="contained"
-                  color="secondary"
-                  disabled={pending}
-                  onClick={() => onPassTurn?.()}
-                >
-                  {pending ? '…' : 'Pass'}
-                </Button>
-              ) : null}
-              {showChallenge ? (
-                <Button
-                  type="button"
-                  color="error"
-                  variant="contained"
-                  disabled={pending || !canChallenge}
-                  title={isLastPlayActor ? 'Cannot challenge your own play' : undefined}
-                  onClick={() => onChallenge?.()}
-                >
-                  {pending ? '…' : 'Challenge'}
-                </Button>
-              ) : null}
-            </Stack>
-          </Box>
-        </>
-      )}
-    </div>
-  )
-}
-
-const RANKS = [
-  'ACE',
-  'TWO',
-  'THREE',
-  'FOUR',
-  'FIVE',
-  'SIX',
-  'SEVEN',
-  'EIGHT',
-  'NINE',
-  'TEN',
-  'JACK',
-  'QUEEN',
-  'KING',
-]
-
-function formatRank(rank: string | null | undefined) {
-  const map: Record<string, string> = {
-    ACE: 'A',
-    TWO: '2',
-    THREE: '3',
-    FOUR: '4',
-    FIVE: '5',
-    SIX: '6',
-    SEVEN: '7',
-    EIGHT: '8',
-    NINE: '9',
-    TEN: '10',
-    JACK: 'J',
-    QUEEN: 'Q',
-    KING: 'K',
-  }
-  return (rank && map[rank]) || rank || ''
-}
-
-function formatSuit(suit: string) {
-  const map: Record<string, string> = {
-    SPADES: '♠',
-    HEARTS: '♥',
-    DIAMONDS: '♦',
-    CLUBS: '♣',
-  }
-  return map[suit] || suit
-}
-
-function formatFeedTime(value: string | undefined) {
-  if (!value) {
-    return ''
-  }
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) {
-    return ''
-  }
-  return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-}

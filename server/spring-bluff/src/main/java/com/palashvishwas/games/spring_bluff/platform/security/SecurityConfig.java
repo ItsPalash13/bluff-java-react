@@ -94,7 +94,11 @@ public class SecurityConfig {
 	@Bean
 	CorsConfigurationSource corsConfigurationSource() {
 		CorsConfiguration config = new CorsConfiguration();
-		config.setAllowedOrigins(List.of("http://localhost:5173", "http://127.0.0.1:5173"));
+		// TEMP: allow LAN Vite origins; tighten back to localhost when done
+		config.setAllowedOriginPatterns(List.of(
+				"http://localhost:5173",
+				"http://127.0.0.1:5173",
+				"http://*:5173"));
 		config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
 		config.setAllowedHeaders(List.of("*"));
 		config.setAllowCredentials(true);

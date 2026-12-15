@@ -9,6 +9,7 @@ public class MemberResponse {
 	private String actorType;
 	private String actorId;
 	private String displayName;
+	private String avatarImageId;
 	private String role;
 	private boolean online;
 	private Instant joinedAt;
@@ -20,12 +21,14 @@ public class MemberResponse {
 			String actorType,
 			String actorId,
 			String displayName,
+			String avatarImageId,
 			String role,
 			boolean online,
 			Instant joinedAt) {
 		this.actorType = actorType;
 		this.actorId = actorId;
 		this.displayName = displayName;
+		this.avatarImageId = avatarImageId;
 		this.role = role;
 		this.online = online;
 		this.joinedAt = joinedAt;
@@ -36,6 +39,7 @@ public class MemberResponse {
 				view.actor().type().name(),
 				view.actor().id(),
 				view.displayName(),
+				view.avatarImageId(),
 				view.role().name(),
 				view.online(),
 				view.joinedAt());
@@ -51,6 +55,10 @@ public class MemberResponse {
 
 	public String getDisplayName() {
 		return displayName;
+	}
+
+	public String getAvatarImageId() {
+		return avatarImageId;
 	}
 
 	public String getRole() {

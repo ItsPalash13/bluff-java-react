@@ -1,6 +1,11 @@
 import type { ActorRef, Room } from '../types'
 import { api } from './http'
 
+type MembershipBody = {
+  displayName?: string
+  avatarImageId?: string
+}
+
 export function listRooms() {
   return api<Room[]>('/api/rooms')
 }
@@ -9,27 +14,44 @@ export function getRoom(roomCode: string) {
   return api<Room>(`/api/rooms/${encodeURIComponent(roomCode)}`)
 }
 
-export function createRoom(displayName?: string | null) {
+export function createRoom(displayName?: string | null, avatarImageId?: string | null) {
+  const body: MembershipBody = {}
+  if (displayName) body.displayName = displayName
+  if (avatarImageId) body.avatarImageId = avatarImageId
   return api<Room>('/api/rooms', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ displayName: displayName || undefined }),
+    body: JSON.stringify(body),
   })
 }
 
-export function joinRoom(roomCode: string, displayName?: string | null) {
+export function joinRoom(
+  roomCode: string,
+  displayName?: string | null,
+  avatarImageId?: string | null,
+) {
+  const body: MembershipBody = {}
+  if (displayName) body.displayName = displayName
+  if (avatarImageId) body.avatarImageId = avatarImageId
   return api<Room>(`/api/rooms/${encodeURIComponent(roomCode)}/join`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ displayName: displayName || undefined }),
+    body: JSON.stringify(body),
   })
 }
 
-export function spectateRoom(roomCode: string, displayName?: string | null) {
+export function spectateRoom(
+  roomCode: string,
+  displayName?: string | null,
+  avatarImageId?: string | null,
+) {
+  const body: MembershipBody = {}
+  if (displayName) body.displayName = displayName
+  if (avatarImageId) body.avatarImageId = avatarImageId
   return api<Room>(`/api/rooms/${encodeURIComponent(roomCode)}/spectate`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ displayName: displayName || undefined }),
+    body: JSON.stringify(body),
   })
 }
 

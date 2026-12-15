@@ -6,4 +6,9 @@ export default defineConfig({
   define: {
     global: 'globalThis',
   },
+  // TEMP: LAN access — revert to default (localhost) when done
+  server: {
+    host: '0.0.0.0',
+    port: 5173,
+  },
 })

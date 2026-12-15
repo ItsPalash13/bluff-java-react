@@ -34,6 +34,8 @@ public class PostSystemFeedItemService implements PostSystemFeedItemUseCase {
 		eventPublisher.publish(FeedRealtimeEvent.system(
 				command.roomCode().trim().toLowerCase(java.util.Locale.ROOT),
 				UUID.randomUUID().toString(),
+				command.actor(),
+				command.displayName(),
 				text,
 				Instant.now()));
 	}

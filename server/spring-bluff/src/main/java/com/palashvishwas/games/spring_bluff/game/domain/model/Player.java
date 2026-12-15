@@ -4,7 +4,7 @@ import com.palashvishwas.games.spring_bluff.identity.actor.domain.Actor;
 import com.palashvishwas.games.spring_bluff.platform.exception.ValidationException;
 
 /** A seat in a game: who is playing, their connection status and their hand. */
-public record Player(Actor actor, String displayName, PlayerStatus status, Hand hand) {
+public record Player(Actor actor, String displayName, String avatarImageId, PlayerStatus status, Hand hand) {
 
 	public Player {
 		if (actor == null || status == null || hand == null) {
@@ -12,11 +12,15 @@ public record Player(Actor actor, String displayName, PlayerStatus status, Hand 
 		}
 	}
 
+	public Player(Actor actor, String displayName, PlayerStatus status, Hand hand) {
+		this(actor, displayName, null, status, hand);
+	}
+
 	public Player withStatus(PlayerStatus newStatus) {
 		if (newStatus == status) {
 			return this;
 		}
-		return new Player(actor, displayName, newStatus, hand);
+		return new Player(actor, displayName, avatarImageId, newStatus, hand);
 	}
 
 	public Player withHand(Hand newHand) {
@@ -26,6 +30,6 @@ public record Player(Actor actor, String displayName, PlayerStatus status, Hand 
 		if (newHand.equals(hand)) {
 			return this;
 		}
-		return new Player(actor, displayName, status, newHand);
+		return new Player(actor, displayName, avatarImageId, status, newHand);
 	}
 }

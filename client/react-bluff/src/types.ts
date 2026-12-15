@@ -19,6 +19,7 @@ export type RoomMember = {
   actorType: ActorType
   actorId: string
   displayName?: string | null
+  avatarImageId?: string | null
   role: string
   online?: boolean
 }
@@ -40,6 +41,7 @@ export type GamePlayer = {
   actorType: ActorType
   actorId: string
   displayName?: string | null
+  avatarImageId?: string | null
   status?: string
   cardCount?: number
 }
@@ -52,6 +54,8 @@ export type Game = {
   lastPlayCardCount?: number
   outOfPlayCount?: number
   actionDeadlineAt?: string | null
+  /** Server-computed seconds left when the payload was sent; prefer over device clock vs deadline. */
+  remainingActionSeconds?: number | null
   turnTimeoutSeconds?: number | null
   revision?: number
   lead?: ActorRef | null
@@ -92,7 +96,15 @@ export type RoomEvent = {
   text?: string
   createdAt?: string
   member?: RoomMember
+  /** New room admin on ADMIN_CHANGED (actor identity, not a viewer boolean). */
+  admin?: RoomMember | null
   game?: Game
+  /** Challenger (or other primary actor) on game events. */
+  subject?: ActorRef | null
+  /** Last player on GAME_CHALLENGED. */
+  related?: ActorRef | null
+  /** Revealed last-play cards on GAME_CHALLENGED. */
+  cards?: PlayingCard[] | null
 }
 
 export type SocketStatus =

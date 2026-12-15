@@ -26,7 +26,7 @@ class PlayCardsTest {
 		return Game.start(
 				1L,
 				"ABCDEF",
-				GameSettings.of(5),
+				GameSettings.of(13),
 				List.of(
 						new GameParticipant(UserActor.of(1L), "A"),
 						new GameParticipant(UserActor.of(2L), "B"),
@@ -48,7 +48,7 @@ class PlayCardsTest {
 		assertThat(after.getCurrentRound().declaredRank()).isEqualTo(Rank.ACE);
 		assertThat(after.getCurrentRound().pile().cardCount()).isEqualTo(1);
 		assertThat(after.getCurrentRound().currentPlayer()).isNotEqualTo(lead);
-		assertThat(after.findPlayer(lead).orElseThrow().hand().count()).isEqualTo(4);
+		assertThat(after.findPlayer(lead).orElseThrow().hand().count()).isEqualTo(12);
 		assertThat(after.getRevision()).isGreaterThan(game.getRevision());
 	}
 

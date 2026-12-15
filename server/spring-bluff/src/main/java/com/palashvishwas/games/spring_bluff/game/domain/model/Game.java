@@ -99,6 +99,7 @@ public final class Game {
 			seated.add(new Player(
 					participant.actor(),
 					participant.displayName(),
+					participant.avatarImageId(),
 					PlayerStatus.ACTIVE,
 					Hand.of(dealt.hands().get(i).cards())));
 		}

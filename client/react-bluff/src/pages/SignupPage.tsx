@@ -10,15 +10,8 @@ import {
   Typography,
 } from '@mui/material'
 import { useAuth } from '../auth/useAuth'
-
-const paperSx = {
-  width: 'min(100%, 400px)',
-  p: 3.5,
-  display: 'grid',
-  gap: 1.75,
-  borderRadius: 2,
-  boxShadow: '0 18px 40px rgb(0 0 0 / 25%)',
-}
+import { themePanelSx, themeSurfaceSx } from '../gameThemes'
+import { useGameTheme } from '../gameThemes/GameThemeProvider'
 
 function errorMessage(err: unknown, fallback: string) {
   return err instanceof Error ? err.message || fallback : fallback
@@ -26,6 +19,7 @@ function errorMessage(err: unknown, fallback: string) {
 
 export default function SignupPage() {
   const { user, ready, signup } = useAuth()
+  const { theme } = useGameTheme()
   const navigate = useNavigate()
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
@@ -54,9 +48,14 @@ export default function SignupPage() {
   return (
     <Box
       component="main"
-      sx={{ minHeight: '100vh', display: 'grid', placeItems: 'center', p: 3 }}
+      sx={{
+        ...themeSurfaceSx(theme, 'home'),
+        display: 'grid',
+        placeItems: 'center',
+        p: 3,
+      }}
     >
-      <Paper component="form" onSubmit={onSubmit} sx={paperSx}>
+      <Paper component="form" onSubmit={onSubmit} sx={themePanelSx(theme)}>
         <Typography variant="overline">Bluff</Typography>
         <Typography variant="h1">Sign up</Typography>
         <TextField

@@ -54,7 +54,7 @@ const theme = createTheme({
     MuiCssBaseline: {
       styleOverrides: {
         body: {
-          minHeight: '100vh',
+          minHeight: 'var(--app-height, 100dvh)',
         },
       },
     },

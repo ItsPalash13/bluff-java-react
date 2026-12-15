@@ -14,37 +14,18 @@ import * as actorApi from '../api/actor'
 import { joinRoomErrorMessage } from '../api/roomErrors'
 import * as roomsApi from '../api/rooms'
 import { useAuth } from '../auth/useAuth'
+import AvatarPicker from '../components/AvatarPicker'
 import { allowsAnonymous, requiresLogin } from '../config'
-import { getDisplayName, setDisplayName } from '../guest/displayName'
+import { themeInsetSx, themePanelSx, themeSectionSx, themeSurfaceSx } from '../gameThemes'
+import { useGameTheme } from '../gameThemes/GameThemeProvider'
+import { getAvatarImageId, setAvatarImageId } from '../guest/avatarPreference'
+import { getDisplayName, resolveDisplayName } from '../guest/displayName'
 import type { Room } from '../types'
 
-const screenSx = {
-  minHeight: '100vh',
+const screenLayoutSx = {
   display: 'grid',
   placeItems: 'center',
   p: 3,
-}
-
-const paperSx = {
-  width: 'min(100%, 400px)',
-  p: 3.5,
-  display: 'grid',
-  gap: 1.75,
-  borderRadius: 2,
-  boxShadow: '0 18px 40px rgb(0 0 0 / 25%)',
-}
-
-const widePaperSx = {
-  ...paperSx,
-  width: 'min(100%, 560px)',
-}
-
-const sectionSx = {
-  display: 'grid',
-  gap: 1.5,
-  pt: 1,
-  borderTop: 1,
-  borderColor: 'divider',
 }
 
 function errorMessage(err: unknown, fallback: string) {
@@ -53,15 +34,26 @@ function errorMessage(err: unknown, fallback: string) {
 
 export default function HomePage() {
   const { user, logout, ready } = useAuth()
+  const { theme } = useGameTheme()
   const navigate = useNavigate()
   const [nameDraft, setNameDraft] = useState(() => getDisplayName() || '')
+  const [avatarDraft, setAvatarDraft] = useState(() => getAvatarImageId())
   const [rooms, setRooms] = useState<Room[]>([])
   const [joinCode, setJoinCode] = useState('')
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
   const [loadingRooms, setLoadingRooms] = useState(true)
 
+  function pickAvatar(avatarImageId: string) {
+    setAvatarDraft(setAvatarImageId(avatarImageId))
+  }
+
   const isGuest = allowsAnonymous && !user
+  const screenSx = { ...themeSurfaceSx(theme, 'home'), ...screenLayoutSx }
+  const paperSx = themePanelSx(theme)
+  const widePaperSx = themePanelSx(theme, { wide: true })
+  const sectionSx = themeSectionSx(theme)
+  const insetSx = themeInsetSx(theme)
 
   async function refreshRooms() {
     setLoadingRooms(true)
@@ -97,15 +89,13 @@ export default function HomePage() {
 
   async function onGuestCreateRoom(event: FormEvent) {
     event.preventDefault()
-    if (!setDisplayName(nameDraft)) {
-      setError('Name is required')
-      return
-    }
+    const displayName = resolveDisplayName(nameDraft)
+    setNameDraft(displayName)
     setError('')
     setPending(true)
     try {
       await actorApi.getMe()
-      const room = await roomsApi.createRoom(getDisplayName())
+      const room = await roomsApi.createRoom(displayName, getAvatarImageId())
       navigate(`/${room.code}`, { state: { room } })
     } catch (err) {
       setError(errorMessage(err, 'Could not create room'))
@@ -117,7 +107,7 @@ export default function HomePage() {
     setError('')
     setPending(true)
     try {
-      const room = await roomsApi.createRoom(user?.name)
+      const room = await roomsApi.createRoom(user?.name, getAvatarImageId())
       navigate(`/${room.code}`, { state: { room } })
     } catch (err) {
       setError(errorMessage(err, 'Could not create room'))
@@ -132,9 +122,10 @@ export default function HomePage() {
     try {
       const code = joinCode.trim().toLowerCase()
       const displayName = user?.name || getDisplayName()
+      const avatarImageId = getAvatarImageId()
       const room = asSpectator
-        ? await roomsApi.spectateRoom(code, displayName)
-        : await roomsApi.joinRoom(code, displayName)
+        ? await roomsApi.spectateRoom(code, displayName, avatarImageId)
+        : await roomsApi.joinRoom(code, displayName, avatarImageId)
       setJoinCode('')
       navigate(`/${room.code}`, { state: { room } })
     } catch (err) {
@@ -157,7 +148,7 @@ export default function HomePage() {
         <Paper component="form" onSubmit={onGuestCreateRoom} sx={paperSx}>
           <Typography variant="overline">Bluff</Typography>
           <Typography variant="h1">Create a room</Typography>
-          <Typography>Enter a name, then create a room to play.</Typography>
+          <Typography>Enter a name (or leave blank for a random one), then create a room.</Typography>
           <TextField
             label="Name"
             type="text"
@@ -165,11 +156,12 @@ export default function HomePage() {
             autoComplete="nickname"
             value={nameDraft}
             onChange={(event) => setNameDraft(event.target.value)}
-            required
+            placeholder="Leave blank for a random name"
             autoFocus
           />
+          <AvatarPicker value={avatarDraft} onChange={pickAvatar} />
           {error ? <Alert severity="error">{error}</Alert> : null}
-          <Button type="submit" variant="contained" disabled={pending || !nameDraft.trim()}>
+          <Button type="submit" variant="contained" disabled={pending}>
             {pending ? 'Creating…' : 'Create room'}
           </Button>
         </Paper>
@@ -198,6 +190,13 @@ export default function HomePage() {
         </Stack>
 
         {error ? <Alert severity="error">{error}</Alert> : null}
+
+        <Box sx={sectionSx}>
+          <Typography variant="h6" component="h2" sx={{ m: 0, fontSize: '1.05rem' }}>
+            Your look
+          </Typography>
+          <AvatarPicker value={avatarDraft} onChange={pickAvatar} />
+        </Box>
 
         <Box sx={sectionSx}>
           <Typography variant="h6" component="h2" sx={{ m: 0, fontSize: '1.05rem' }}>
@@ -257,22 +256,9 @@ export default function HomePage() {
           ) : null}
           <Stack spacing={1.25} useFlexGap>
             {rooms.map((room) => (
-              <Paper
-                key={room.code}
-                variant="outlined"
-                sx={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 1.5,
-                  p: 1.5,
-                  bgcolor: '#fffdf8',
-                }}
-              >
+              <Paper key={room.code} variant="outlined" sx={insetSx}>
                 <Box>
-                  <Typography sx={{ fontWeight: 700 }}>
-                    {room.code}
-                  </Typography>
+                  <Typography sx={{ fontWeight: 700 }}>{room.code}</Typography>
                   <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
                     {room.locked ? 'locked' : 'open'}
                     {room.admin ? ' · admin' : ''}

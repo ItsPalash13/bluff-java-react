@@ -1,14 +1,21 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { ApiError } from '../api/http'
 import * as roomsApi from '../api/rooms'
 import type { Room, RoomEvent, SocketStatus } from '../types'
 import { RoomRealtimeContext } from './roomRealtimeContext'
-import { subscribeToRoom, type RoomSocketHandle } from './roomSocket'
+import {
+  subscribeToRoom,
+  type RoomAccessDenial,
+  type RoomSocketHandle,
+} from './roomSocket'
 
 type Props = {
   roomCode: string
   onEvent?: (event: RoomEvent) => void
   onRoomSync?: (room: Room) => void
   onReconnectFailed?: (reason: string) => void
+  /** Room missing / membership lost — leave table, do not flap reconnect. */
+  onRoomDenied?: (code: RoomAccessDenial, message: string) => void
   children: ReactNode
 }
 
@@ -21,6 +28,7 @@ export default function RoomRealtimeProvider({
   onEvent,
   onRoomSync,
   onReconnectFailed,
+  onRoomDenied,
   children,
 }: Props) {
   const [status, setStatus] = useState<SocketStatus>('idle')
@@ -28,6 +36,7 @@ export default function RoomRealtimeProvider({
   const onEventRef = useRef(onEvent)
   const onRoomSyncRef = useRef(onRoomSync)
   const onReconnectFailedRef = useRef(onReconnectFailed)
+  const onRoomDeniedRef = useRef(onRoomDenied)
   const socketRef = useRef<RoomSocketHandle | null>(null)
 
   useEffect(() => {
@@ -43,6 +52,10 @@ export default function RoomRealtimeProvider({
   }, [onReconnectFailed])
 
   useEffect(() => {
+    onRoomDeniedRef.current = onRoomDenied
+  }, [onRoomDenied])
+
+  useEffect(() => {
     const code = (roomCode || '').toLowerCase()
     if (!code) {
       setStatus('idle')
@@ -54,6 +67,16 @@ export default function RoomRealtimeProvider({
     let active = true
     setStatus('connecting')
     setFatal(null)
+
+    function denyRoom(denial: RoomAccessDenial, message: string) {
+      if (!active) {
+        return
+      }
+      setFatal(message)
+      setStatus('failed')
+      onRoomDeniedRef.current?.(denial, message)
+    }
+
     const handle = subscribeToRoom(code, {
       onEvent: (event) => onEventRef.current?.(event),
       onStatus: (next) => {
@@ -69,6 +92,9 @@ export default function RoomRealtimeProvider({
         setStatus('failed')
         onReconnectFailedRef.current?.(reason)
       },
+      onRoomDenied: (denial, message) => {
+        denyRoom(denial, message)
+      },
       onSubscribed: () => {
         roomsApi
           .getRoom(code)
@@ -77,8 +103,22 @@ export default function RoomRealtimeProvider({
               onRoomSyncRef.current?.(fresh)
             }
           })
-          .catch(() => {
-            // room may have closed during reconnect
+          .catch((err) => {
+            if (!active) {
+              return
+            }
+            if (err instanceof ApiError && err.status === 404) {
+              handle.close()
+              denyRoom(
+                'ROOM_GONE',
+                err.message || 'No room found with that code. Check the code and try again.',
+              )
+              return
+            }
+            if (err instanceof ApiError && err.status === 403) {
+              handle.close()
+              denyRoom('NOT_MEMBER', err.message || 'Not a member of this room')
+            }
           })
       },
     })

@@ -1,4 +1,13 @@
-export const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8080'
+/** Prefer same host as the page so phone/LAN clients hit this machine, not their own localhost. */
+function defaultApiBaseUrl() {
+  if (typeof window !== 'undefined' && window.location?.hostname) {
+    return `${window.location.protocol}//${window.location.hostname}:8080`
+  }
+  return 'http://localhost:8080'
+}
+
+// TEMP: leave VITE_API_BASE_URL unset (or comment .env) so LAN uses page hostname
+export const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || defaultApiBaseUrl()
 
 export const wsUrl = (() => {
   if (import.meta.env.VITE_WS_URL) {

@@ -23,7 +23,7 @@ class InMemoryGameRepositoryTest {
 		return Game.start(
 				1L,
 				"ABCDEF",
-				GameSettings.of(5),
+				GameSettings.of(13),
 				List.of(
 						new GameParticipant(UserActor.of(1L), "A"),
 						new GameParticipant(UserActor.of(2L), "B")),

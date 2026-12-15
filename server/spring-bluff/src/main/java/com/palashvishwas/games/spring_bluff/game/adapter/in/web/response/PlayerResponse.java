@@ -6,6 +6,7 @@ public record PlayerResponse(
 		String actorType,
 		String actorId,
 		String displayName,
+		String avatarImageId,
 		String status,
 		int cardCount) {
 
@@ -14,6 +15,7 @@ public record PlayerResponse(
 				player.actor().type().name(),
 				player.actor().id(),
 				player.displayName(),
+				player.avatarImageId(),
 				player.status().name(),
 				player.cardCount());
 	}
