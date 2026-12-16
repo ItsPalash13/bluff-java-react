@@ -55,6 +55,7 @@ public class SecurityConfig {
 				.authorizeHttpRequests(auth -> {
 					auth.requestMatchers("/h2-console/**").permitAll();
 					auth.requestMatchers("/ws", "/ws/**").permitAll();
+					auth.requestMatchers(HttpMethod.GET, "/api/health").permitAll();
 					auth.requestMatchers(HttpMethod.GET, "/api/actor/me").permitAll();
 					if (identityProperties.allowsRegisteredAuth()) {
 						auth.requestMatchers(HttpMethod.POST, "/api/auth/signup", "/api/auth/login").permitAll();

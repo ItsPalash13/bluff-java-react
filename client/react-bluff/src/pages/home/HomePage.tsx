@@ -14,6 +14,9 @@ import * as actorApi from '../../api/actor'
 import { joinRoomErrorMessage } from '../../api/roomErrors'
 import * as roomsApi from '../../api/rooms'
 import { useAuth } from '../../auth/useAuth'
+import { isHtmlBootPending, isHtmlBootVisible } from '../../boot/bootLoader'
+import BootWaitingScreen from '../../boot/BootWaitingScreen'
+import { useServerHealth } from '../../boot/ServerHealthProvider'
 import AvatarPicker from '../../components/AvatarPicker'
 import GuestIdentityForm from '../../components/GuestIdentityForm'
 import { allowsAnonymous, requiresLogin } from '../../config'
@@ -38,6 +41,7 @@ const screenLayoutSx = {
 
 export default function HomePage() {
   const { user, logout, ready } = useAuth()
+  const server = useServerHealth()
   const { theme } = useGameTheme()
   const navigate = useNavigate()
   const [nameDraft, setNameDraft] = useState(() => getDisplayName() || '')
@@ -141,12 +145,12 @@ export default function HomePage() {
     }
   }
 
-  if (!ready) {
-    return (
-      <Box component="main" sx={screenSx}>
-        <Typography color="common.white">Checking session…</Typography>
-      </Box>
-    )
+  if (!ready || !server.ready) {
+    // HTML splash owns first paint — don't flash a second card under it.
+    if (isHtmlBootPending() || isHtmlBootVisible()) {
+      return <Box component="main" sx={screenSx} />
+    }
+    return <BootWaitingScreen progress={server.progress} label={server.label} />
   }
 
   if (isGuest) {

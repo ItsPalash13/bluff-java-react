@@ -2,12 +2,180 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="256x256" href="/favicon.png" />
+    <link rel="apple-touch-icon" href="/favicon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta http-equiv="Cache-Control" content="public, max-age=300, stale-while-revalidate=86400" />
     <title>Bluff</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        min-height: 100%;
+        background: #000000;
+        color: #f6efe4;
+        font-family: system-ui, sans-serif;
+      }
+
+      #boot-hold {
+        position: fixed;
+        inset: 0;
+        z-index: 99998;
+        display: grid;
+        place-items: center;
+        background: #000000;
+      }
+
+      #boot-hold__center {
+        display: grid;
+        justify-items: center;
+        gap: 18px;
+        width: min(72vw, 220px);
+      }
+
+      #boot-hold__mark {
+        width: min(42vw, 160px);
+        height: auto;
+        image-rendering: pixelated;
+      }
+
+      /* Inbuilt loader under the spade — shown only after 2s threshold if JS is late. */
+      #boot-hold__loader {
+        width: 100%;
+        opacity: 0;
+        visibility: hidden;
+        transition: opacity 0.2s ease, visibility 0.2s ease;
+      }
+
+      #boot-hold.boot-hold--loading #boot-hold__loader {
+        opacity: 1;
+        visibility: visible;
+      }
+
+      #boot-hold__track {
+        width: 100%;
+        height: 10px;
+        border: 2px solid rgb(232 184 74 / 55%);
+        border-radius: 999px;
+        background: rgb(255 255 255 / 8%);
+        overflow: hidden;
+        box-sizing: border-box;
+      }
+
+      #boot-hold__fill {
+        height: 100%;
+        width: 0%;
+        border-radius: inherit;
+        background: linear-gradient(90deg, #8a6a2f, #e8b84a 55%, #f3d27a);
+        box-shadow: 0 0 10px rgb(232 184 74 / 40%);
+        transition: width 0.12s linear;
+      }
+
+      #boot-hold__wordmark {
+        position: absolute;
+        left: 50%;
+        bottom: max(28px, 4vh);
+        transform: translateX(-50%);
+        width: min(40vw, 140px);
+        height: auto;
+        image-rendering: pixelated;
+      }
+    </style>
   </head>
   <body>
+    <!--
+      Flow:
+      1) Show logos immediately
+      2) 2s threshold — if frontend arrives first, dismiss to React
+      3) If not, show inbuilt bar under the spade (sticks at the end forever)
+      4) When frontend arrives later, dismiss → React shows its backend loader
+    -->
+    <div id="boot-hold" aria-live="polite" aria-busy="true">
+      <div id="boot-hold__center">
+        <img id="boot-hold__mark" src="/favicon.png" alt="" width="160" height="113" />
+        <div
+          id="boot-hold__loader"
+          role="progressbar"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          aria-valuenow="0"
+          aria-hidden="true"
+        >
+          <div id="boot-hold__track">
+            <div id="boot-hold__fill"></div>
+          </div>
+        </div>
+      </div>
+      <img id="boot-hold__wordmark" src="/bluff.png" alt="Bluff Casino" width="140" height="40" />
+    </div>
     <div id="root"></div>
+    <script>
+      ;(function () {
+        var hold = document.getElementById('boot-hold')
+        var loader = document.getElementById('boot-hold__loader')
+        var fill = document.getElementById('boot-hold__fill')
+        var progress = 0
+        var appReady = false
+        var finished = false
+        var loaderShown = false
+        var THRESHOLD_MS = 2000
+        var resolveFinished
+        var whenFinished = new Promise(function (resolve) {
+          resolveFinished = resolve
+        })
+
+        function setProgress(value) {
+          progress = Math.max(0, Math.min(100, value))
+          if (fill) fill.style.width = progress.toFixed(1) + '%'
+          if (loader) loader.setAttribute('aria-valuenow', String(Math.round(progress)))
+        }
+
+        function showInbuiltLoader() {
+          if (finished || appReady || loaderShown || !hold) return
+          loaderShown = true
+          hold.classList.add('boot-hold--loading')
+          if (loader) loader.setAttribute('aria-hidden', 'false')
+          // Fill to the end, then stay stuck until the frontend arrives.
+          setProgress(8)
+          var start = Date.now()
+          ;(function fillToEnd() {
+            if (finished || appReady) return
+            var t = Math.min(1, (Date.now() - start) / 700)
+            setProgress(8 + t * 92)
+            if (t < 1) {
+              window.requestAnimationFrame(fillToEnd)
+            } else {
+              setProgress(100)
+            }
+          })()
+        }
+
+        function finish() {
+          if (finished) return
+          finished = true
+          if (hold) {
+            hold.setAttribute('aria-busy', 'false')
+            if (hold.parentNode) hold.parentNode.removeChild(hold)
+          }
+          window.__bluffBoot.finished = true
+          resolveFinished()
+        }
+
+        window.__bluffBoot = {
+          finished: false,
+          markAppReady: function () {
+            appReady = true
+            finish()
+          },
+          whenFinished: whenFinished,
+        }
+
+        // Threshold: only show the stuck bar if React is still missing after 2s.
+        window.setTimeout(function () {
+          if (!finished && !appReady) showInbuiltLoader()
+        }, THRESHOLD_MS)
+      })()
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

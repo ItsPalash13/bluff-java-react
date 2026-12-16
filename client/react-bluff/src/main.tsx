@@ -6,6 +6,8 @@ import App from './App'
 import FullscreenToggle from './components/FullscreenToggle'
 import MusicToggle from './components/MusicToggle'
 import { AuthProvider } from './auth/AuthProvider'
+import { markAppReady } from './boot/bootLoader'
+import { ServerHealthProvider } from './boot/ServerHealthProvider'
 import { GameThemeProvider } from './themes'
 import MusicPlayerProvider from './sounds/MusicPlayerProvider'
 import theme from './theme'
@@ -22,19 +24,25 @@ createRoot(root).render(
       <CssBaseline />
       <BrowserRouter>
         <AuthProvider>
-          <GameThemeProvider>
-            <MusicPlayerProvider>
-              <div className="app-orient">
-                <App />
-                <div className="app-corner-dock">
-                  <MusicToggle />
-                  <FullscreenToggle />
+          <ServerHealthProvider>
+            <GameThemeProvider>
+              <MusicPlayerProvider>
+                <div className="app-orient">
+                  <App />
+                  <div className="app-corner-dock">
+                    <MusicToggle />
+                    <FullscreenToggle />
+                  </div>
                 </div>
-              </div>
-            </MusicPlayerProvider>
-          </GameThemeProvider>
+              </MusicPlayerProvider>
+            </GameThemeProvider>
+          </ServerHealthProvider>
         </AuthProvider>
       </BrowserRouter>
     </ThemeProvider>
   </StrictMode>,
 )
+
+// Dismiss the HTML splash as soon as React is running — don't wait on auth/backend.
+// Backend wait is the frontend BootProgressPanel (middle step).
+markAppReady()

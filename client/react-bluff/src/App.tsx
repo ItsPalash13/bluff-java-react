@@ -1,24 +1,36 @@
-import { Box, Typography } from '@mui/material'
+import Box from '@mui/material/Box'
 import type { ReactNode } from 'react'
 import { Navigate, Route, Routes, useParams } from 'react-router-dom'
 import { useAuth } from './auth/useAuth'
+import { isHtmlBootPending, isHtmlBootVisible } from './boot/bootLoader'
+import BootWaitingScreen from './boot/BootWaitingScreen'
+import { useServerHealth } from './boot/ServerHealthProvider'
 import { allowsRegisteredAuth, requiresLogin } from './config'
 import LoginPage from './pages/auth/LoginPage'
 import SignupPage from './pages/auth/SignupPage'
 import HomePage from './pages/home/HomePage'
 import RoomPage from './pages/room/RoomPage'
+import { themeSurfaceSx, useGameTheme } from './themes'
 
 function RequireAuth({ children }: { children: ReactNode }) {
   const { user, ready } = useAuth()
-  if (!ready) {
-    return (
-      <Box
-        component="main"
-        sx={{ minHeight: 'var(--app-height, 100dvh)', display: 'grid', placeItems: 'center', p: 3 }}
-      >
-        <Typography color="common.white">Checking session…</Typography>
-      </Box>
-    )
+  const server = useServerHealth()
+  const { theme } = useGameTheme()
+  if (!ready || !server.ready) {
+    if (isHtmlBootPending() || isHtmlBootVisible()) {
+      return (
+        <Box
+          component="main"
+          sx={{
+            ...themeSurfaceSx(theme, 'home'),
+            display: 'grid',
+            placeItems: 'center',
+            p: 3,
+          }}
+        />
+      )
+    }
+    return <BootWaitingScreen progress={server.progress} label={server.label} />
   }
   if (!user) {
     return <Navigate to="/login" replace />
