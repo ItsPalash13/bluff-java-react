@@ -8,8 +8,7 @@ import MenuList from '@mui/material/MenuList'
 import Paper from '@mui/material/Paper'
 import PaletteOutlinedIcon from '@mui/icons-material/PaletteOutlined'
 import CheckIcon from '@mui/icons-material/Check'
-import { useGameTheme } from '../gameThemes/GameThemeProvider'
-import type { GameThemeId } from '../gameThemes'
+import { useGameTheme, type GameThemeId } from '../themes'
 
 /**
  * Theme FAB + local dropdown (no MUI Menu/Popper).

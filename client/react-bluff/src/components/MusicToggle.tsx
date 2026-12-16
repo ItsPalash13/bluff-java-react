@@ -1,7 +1,7 @@
 import Fab from '@mui/material/Fab'
 import VolumeOffOutlinedIcon from '@mui/icons-material/VolumeOffOutlined'
 import VolumeUpOutlinedIcon from '@mui/icons-material/VolumeUpOutlined'
-import { useGameTheme } from '../gameThemes/GameThemeProvider'
+import { useGameTheme } from '../themes'
 import { useMusicPlayer } from '../sounds/MusicPlayerProvider'
 
 type MusicToggleProps = {

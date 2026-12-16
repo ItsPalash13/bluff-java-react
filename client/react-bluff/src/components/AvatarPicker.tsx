@@ -1,8 +1,7 @@
 import Box from '@mui/material/Box'
 import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
-import { PIXEL_AVATARS, avatarUrl } from '../gameThemes'
-import { useGameTheme } from '../gameThemes/GameThemeProvider'
+import { avatarUrl, useGameTheme } from '../themes'
 
 type AvatarPickerProps = {
   value: string
@@ -11,11 +10,15 @@ type AvatarPickerProps = {
 
 export default function AvatarPicker({ value, onChange }: AvatarPickerProps) {
   const { theme } = useGameTheme()
-  const pixel = theme.id === 'pixel-art'
+  const { avatar } = theme.chrome
 
   return (
     <Stack spacing={1} useFlexGap>
-      <Typography variant="body2" color={pixel ? undefined : 'text.secondary'} sx={pixel ? { color: theme.muted } : undefined}>
+      <Typography
+        variant="body2"
+        color={avatar.labelColor ? undefined : 'text.secondary'}
+        sx={avatar.labelColor ? { color: avatar.labelColor } : undefined}
+      >
         Avatar
       </Typography>
       <Box
@@ -25,33 +28,31 @@ export default function AvatarPicker({ value, onChange }: AvatarPickerProps) {
           gap: 1,
         }}
       >
-        {PIXEL_AVATARS.map((avatar) => {
-          const selected = avatar.id === value
-          const src = avatarUrl(avatar.id)
+        {theme.avatars.map((option) => {
+          const selected = option.id === value
+          const src = avatarUrl(option.id)
           return (
             <Box
-              key={avatar.id}
+              key={option.id}
               component="button"
               type="button"
-              title={avatar.label}
-              aria-label={avatar.label}
+              title={option.label}
+              aria-label={option.label}
               aria-pressed={selected}
-              onClick={() => onChange(avatar.id)}
+              onClick={() => onChange(option.id)}
               sx={{
                 p: 0.25,
                 border: selected
-                  ? `3px solid ${pixel ? theme.accent : 'primary.main'}`
-                  : pixel
-                    ? '2px solid rgb(232 184 74 / 35%)'
-                    : '2px solid divider',
-                borderRadius: pixel ? 0 : 1,
-                bgcolor: pixel ? 'rgb(0 0 0 / 35%)' : '#fffdf8',
+                  ? `3px solid ${avatar.selectedBorder}`
+                  : `2px solid ${avatar.idleBorder}`,
+                borderRadius: avatar.radius,
+                bgcolor: avatar.bgcolor,
                 cursor: 'pointer',
                 aspectRatio: '1',
                 overflow: 'hidden',
                 display: 'grid',
                 placeItems: 'center',
-                boxShadow: selected ? `0 0 0 2px ${pixel ? theme.accent : '#1f6b4a'}44` : 'none',
+                boxShadow: selected ? `0 0 0 2px ${avatar.selectedGlow}` : 'none',
               }}
             >
               {src ? (

@@ -4,7 +4,7 @@ import Fab from '@mui/material/Fab'
 import Stack from '@mui/material/Stack'
 import MoreVertIcon from '@mui/icons-material/MoreVert'
 import CloseIcon from '@mui/icons-material/Close'
-import { useGameTheme } from '../gameThemes/GameThemeProvider'
+import { useGameTheme } from '../themes'
 
 type UtilityMenuProps = {
   children: ReactNode

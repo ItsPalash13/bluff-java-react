@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import Fab from '@mui/material/Fab'
 import FullscreenIcon from '@mui/icons-material/Fullscreen'
 import FullscreenExitIcon from '@mui/icons-material/FullscreenExit'
-import { useGameTheme } from '../gameThemes/GameThemeProvider'
+import { useGameTheme } from '../themes'
 
 function getFullscreenElement(): Element | null {
   const doc = document as Document & {
