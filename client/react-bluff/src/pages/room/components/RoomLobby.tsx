@@ -16,8 +16,12 @@ import Tooltip from '@mui/material/Tooltip'
 import Typography from '@mui/material/Typography'
 import CloseIcon from '@mui/icons-material/Close'
 import ContentCopyIcon from '@mui/icons-material/ContentCopy'
+import EditIcon from '@mui/icons-material/Edit'
+import GuestIdentityForm from '../../../components/GuestIdentityForm'
 import SpeechBubble from '../../../components/SpeechBubble'
 import ToastStack, { type Toast } from '../../../components/ToastStack'
+import { getAvatarImageId } from '../../../guest/avatarPreference'
+import { getDisplayName } from '../../../guest/displayName'
 import {
   avatarUrl,
   themeLinkColor,
@@ -66,6 +70,7 @@ type RoomLobbyProps = {
   onUnlock: () => void
   onLeave: () => void
   onRemoveMember: (member: RoomMember) => void
+  onUpdateProfile: (displayName: string, avatarImageId: string) => Promise<boolean>
   onStartGame: (cardsPerPlayer: number) => void
   onSpeechSent?: (text: string) => void
 }
@@ -85,6 +90,7 @@ export default function RoomLobby({
   onUnlock,
   onLeave,
   onRemoveMember,
+  onUpdateProfile,
   onStartGame,
   onSpeechSent,
 }: RoomLobbyProps) {
@@ -102,12 +108,33 @@ export default function RoomLobby({
   const canStart =
     isAdmin && playerCount >= MIN_PLAYERS && playerCount <= 4 && allPlayersOnline
   const myKey = me ? actorKey(me.type, me.id) : null
+  const myMembership = myKey
+    ? members.find((member) => actorKey(member.actorType, member.actorId) === myKey)
+    : null
   const [cardsPerPlayer, setCardsPerPlayer] = useState(MIN_CARDS_PER_PLAYER)
   const [linkCopied, setLinkCopied] = useState(false)
   const [composeOpen, setComposeOpen] = useState(false)
+  const [editingLook, setEditingLook] = useState(false)
+  const [nameDraft, setNameDraft] = useState(
+    () => myMembership?.displayName || getDisplayName() || '',
+  )
+  const [avatarDraft, setAvatarDraft] = useState(
+    () => myMembership?.avatarImageId || getAvatarImageId(),
+  )
   const composePortalHost = getComposePortalHost()
   const showingPodium = Boolean(podiumGame && podiumOpen)
   const menuPaperSx = themeMenuPaperSx(theme)
+
+  const membershipName = myMembership?.displayName || ''
+  const membershipAvatar = myMembership?.avatarImageId || ''
+
+  useEffect(() => {
+    if (!myMembership || editingLook) {
+      return
+    }
+    setNameDraft(membershipName || getDisplayName() || '')
+    setAvatarDraft(membershipAvatar || getAvatarImageId())
+  }, [myMembership, membershipName, membershipAvatar, editingLook])
 
   const tableStatus = [
     room.locked ? 'Private table' : 'Open table',
@@ -218,9 +245,12 @@ export default function RoomLobby({
               const key = actorKey(member.actorType, member.actorId)
               const isSelf = myKey != null && key === myKey
               const tag = seatTag(member)
-              const label = memberLabel(member)
+              const previewName = isSelf
+                ? nameDraft.trim() || memberLabel(member)
+                : memberLabel(member)
+              const label = previewName
               const speech = speechByActor[key]
-              const portrait = avatarUrl(member.avatarImageId)
+              const portrait = avatarUrl(isSelf ? avatarDraft || member.avatarImageId : member.avatarImageId)
               const canKick = isAdmin && !isSelf
               const ready = Boolean(member.online)
               return (
@@ -266,6 +296,7 @@ export default function RoomLobby({
                       src={portrait || undefined}
                       alt=""
                       title={`${label}${ready ? ' · ready' : ' · away'}${isSelf ? ' · you' : ''} · ${tag}`}
+                      onClick={isSelf ? () => setEditingLook(true) : undefined}
                       sx={{
                         width: 72,
                         height: 72,
@@ -274,11 +305,39 @@ export default function RoomLobby({
                         boxShadow: ready
                           ? '0 0 0 2px rgb(62 207 106 / 25%)'
                           : '0 0 0 2px rgb(224 69 69 / 20%)',
+                        cursor: isSelf ? 'pointer' : 'default',
                         '& img': { imageRendering: 'pixelated', objectFit: 'cover' },
                       }}
                     >
                       {(label || '?').slice(0, 1).toUpperCase()}
                     </Avatar>
+                    {isSelf ? (
+                      <IconButton
+                        type="button"
+                        size="small"
+                        aria-label="Edit name and avatar"
+                        disabled={pending}
+                        onClick={() => setEditingLook(true)}
+                        sx={{
+                          position: 'absolute',
+                          top: -6,
+                          right: -6,
+                          width: 26,
+                          height: 26,
+                          bgcolor: theme.accent,
+                          color: '#1a1208',
+                          border: `2px solid ${theme.panelBorder ?? theme.accent}`,
+                          borderRadius: theme.chrome.kickRadius,
+                          boxShadow: '0 2px 6px rgb(0 0 0 / 45%)',
+                          '&:hover': {
+                            bgcolor: theme.accent,
+                            filter: 'brightness(1.08)',
+                          },
+                        }}
+                      >
+                        <EditIcon sx={{ fontSize: 14 }} />
+                      </IconButton>
+                    ) : null}
                     {canKick ? (
                       <IconButton
                         className="table-seat__kick"
@@ -316,15 +375,30 @@ export default function RoomLobby({
                     ) : null}
                   </Box>
                   <Typography
-                    component="span"
+                    component={isSelf ? 'button' : 'span'}
+                    type={isSelf ? 'button' : undefined}
                     noWrap
                     title={label}
+                    onClick={isSelf ? () => setEditingLook(true) : undefined}
                     sx={{
                       maxWidth: 92,
                       fontWeight: 700,
                       fontSize: '0.8rem',
                       textAlign: 'center',
                       lineHeight: 1.2,
+                      ...(isSelf
+                        ? {
+                            appearance: 'none',
+                            border: 0,
+                            background: 'none',
+                            color: 'inherit',
+                            cursor: 'pointer',
+                            p: 0,
+                            textDecoration: editingLook ? 'underline' : 'none',
+                            textUnderlineOffset: 3,
+                            '&:hover': { textDecoration: 'underline' },
+                          }
+                        : null),
                     }}
                   >
                     {label}
@@ -346,6 +420,47 @@ export default function RoomLobby({
               )
             })}
           </Box>
+          {myMembership && editingLook ? (
+            <Stack spacing={1.25} useFlexGap sx={{ mt: 1.5 }}>
+              <Typography variant="subtitle2" sx={{ m: 0, fontWeight: 700 }}>
+                Your look
+              </Typography>
+              <GuestIdentityForm
+                name={nameDraft}
+                onNameChange={setNameDraft}
+                avatarImageId={avatarDraft}
+                onAvatarChange={setAvatarDraft}
+                nameAutoFocus
+              />
+              <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
+                <Button
+                  type="button"
+                  variant="contained"
+                  disabled={pending}
+                  onClick={async () => {
+                    if (await onUpdateProfile(nameDraft, avatarDraft)) {
+                      setEditingLook(false)
+                    }
+                  }}
+                >
+                  {pending ? 'Saving…' : 'Save'}
+                </Button>
+                <Button
+                  type="button"
+                  variant="contained"
+                  color="secondary"
+                  disabled={pending}
+                  onClick={() => {
+                    setNameDraft(myMembership.displayName || getDisplayName() || '')
+                    setAvatarDraft(myMembership.avatarImageId || getAvatarImageId())
+                    setEditingLook(false)
+                  }}
+                >
+                  Cancel
+                </Button>
+              </Stack>
+            </Stack>
+          ) : null}
         </Box>
 
         <Box sx={sectionSx}>

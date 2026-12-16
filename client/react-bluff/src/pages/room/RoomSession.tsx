@@ -36,6 +36,7 @@ export type RoomSessionProps = {
   onUnlock: () => void
   onLeave: () => void
   onRemoveMember: (member: RoomMember) => void
+  onUpdateProfile: (displayName: string, avatarImageId: string) => Promise<boolean>
   onStartGame: (cardsPerPlayer: number) => void
   onPlayCards: (cards: PlayingCard[], declaredRank?: string) => void
   onPassTurn: () => void
@@ -59,6 +60,7 @@ export default function RoomSession({
   onUnlock,
   onLeave,
   onRemoveMember,
+  onUpdateProfile,
   onStartGame,
   onPlayCards,
   onPassTurn,
@@ -196,6 +198,7 @@ export default function RoomSession({
       onUnlock={onUnlock}
       onLeave={onLeave}
       onRemoveMember={onRemoveMember}
+      onUpdateProfile={onUpdateProfile}
       onStartGame={onStartGame}
       onSpeechSent={onSpeechSent}
     />

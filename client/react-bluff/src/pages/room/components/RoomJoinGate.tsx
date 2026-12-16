@@ -8,7 +8,7 @@ import Paper from '@mui/material/Paper'
 import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
 import GuestIdentityForm from '../../../components/GuestIdentityForm'
-import { themePanelSx, themeSurfaceSx, useGameTheme } from '../../../themes'
+import { themeLinkColor, themePanelSx, themeSurfaceSx, useGameTheme } from '../../../themes'
 
 const screenLayoutSx = {
   display: 'grid',
@@ -50,7 +50,23 @@ export default function RoomJoinGate({
   const paperSx = themePanelSx(theme)
 
   return (
-    <Box component="main" sx={screenSx}>
+    <Box component="main" sx={{ ...screenSx, position: 'relative' }}>
+      <Link
+        component={RouterLink}
+        to="/"
+        sx={{
+          position: 'absolute',
+          top: 16,
+          left: 16,
+          zIndex: 5,
+          fontWeight: 800,
+          color: themeLinkColor(theme),
+          textShadow: '0 1px 2px rgb(0 0 0 / 55%)',
+        }}
+      >
+        Lobby
+      </Link>
+
       <Paper component="form" onSubmit={(event) => onJoin(event, false)} sx={paperSx}>
         <Typography variant="overline">Room</Typography>
         <Typography variant="h1">{roomCode}</Typography>
@@ -92,12 +108,6 @@ export default function RoomJoinGate({
             Join as spectator
           </Button>
         </Stack>
-
-        <Typography variant="body2">
-          <Link component={RouterLink} to="/">
-            Back to lobby
-          </Link>
-        </Typography>
       </Paper>
     </Box>
   )

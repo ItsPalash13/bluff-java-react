@@ -91,6 +91,15 @@ public class RoomMember {
 		return new RoomMember(id, roomId, actor, newRole, displayName, avatarImageId, joinedAt);
 	}
 
+	public RoomMember withProfile(String newDisplayName, String newAvatarImageId) {
+		String name = normalizeName(newDisplayName);
+		String avatar = AvatarImageIds.normalize(newAvatarImageId);
+		if (java.util.Objects.equals(name, displayName) && java.util.Objects.equals(avatar, avatarImageId)) {
+			return this;
+		}
+		return new RoomMember(id, roomId, actor, role, name, avatar, joinedAt);
+	}
+
 	private static String normalizeName(String displayName) {
 		if (displayName == null || displayName.isBlank()) {
 			return null;

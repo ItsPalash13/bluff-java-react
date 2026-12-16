@@ -31,6 +31,7 @@ import com.palashvishwas.games.spring_bluff.room.application.port.in.LeaveRoomUs
 import com.palashvishwas.games.spring_bluff.room.application.port.in.ListRoomsUseCase;
 import com.palashvishwas.games.spring_bluff.room.application.port.in.LockRoomUseCase;
 import com.palashvishwas.games.spring_bluff.room.application.port.in.RemovePlayerUseCase;
+import com.palashvishwas.games.spring_bluff.room.application.port.in.UpdateRoomProfileUseCase;
 
 /**
  * Room HTTP API. Public identity is room {@code code} (not numeric id).
@@ -46,6 +47,7 @@ public class RoomController {
 	private final LockRoomUseCase lockRoomUseCase;
 	private final RemovePlayerUseCase removePlayerUseCase;
 	private final DeleteRoomUseCase deleteRoomUseCase;
+	private final UpdateRoomProfileUseCase updateRoomProfileUseCase;
 	private final ListRoomsUseCase listRoomsUseCase;
 	private final GetRoomUseCase getRoomUseCase;
 	private final CurrentActor currentActor;
@@ -58,6 +60,7 @@ public class RoomController {
 			LockRoomUseCase lockRoomUseCase,
 			RemovePlayerUseCase removePlayerUseCase,
 			DeleteRoomUseCase deleteRoomUseCase,
+			UpdateRoomProfileUseCase updateRoomProfileUseCase,
 			ListRoomsUseCase listRoomsUseCase,
 			GetRoomUseCase getRoomUseCase,
 			CurrentActor currentActor,
@@ -68,6 +71,7 @@ public class RoomController {
 		this.lockRoomUseCase = lockRoomUseCase;
 		this.removePlayerUseCase = removePlayerUseCase;
 		this.deleteRoomUseCase = deleteRoomUseCase;
+		this.updateRoomProfileUseCase = updateRoomProfileUseCase;
 		this.listRoomsUseCase = listRoomsUseCase;
 		this.getRoomUseCase = getRoomUseCase;
 		this.currentActor = currentActor;
@@ -138,6 +142,20 @@ public class RoomController {
 		Actor actor = currentActor.requireActor();
 		Long roomId = roomCodeResolver.requireRoomId(roomCode);
 		leaveRoomUseCase.leave(new RoomActorCommand(roomId, actor));
+	}
+
+	@PostMapping("/{roomCode}/profile")
+	@PreAuthorize("@roomSecurity.canUpdateProfile(#roomCode)")
+	public RoomResponse updateProfile(
+			@PathVariable String roomCode,
+			@RequestBody(required = false) DisplayNameRequest request) {
+		Actor actor = currentActor.requireActor();
+		Long roomId = roomCodeResolver.requireRoomId(roomCode);
+		String displayName = request == null ? null : request.getDisplayName();
+		String avatarImageId = request == null ? null : request.getAvatarImageId();
+		return RoomResponse.from(
+				updateRoomProfileUseCase.update(new RoomActorCommand(roomId, actor, displayName, avatarImageId)),
+				actor);
 	}
 
 	@PostMapping("/{roomCode}/lock")

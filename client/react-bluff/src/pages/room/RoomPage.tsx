@@ -1,7 +1,9 @@
+import { Link as RouterLink } from 'react-router-dom'
 import Box from '@mui/material/Box'
+import Link from '@mui/material/Link'
 import Typography from '@mui/material/Typography'
 import * as roomsApi from '../../api/rooms'
-import { themeSurfaceSx, useGameTheme } from '../../themes'
+import { themeLinkColor, themeSurfaceSx, useGameTheme } from '../../themes'
 import RoomRealtimeProvider from '../../ws/RoomRealtimeProvider'
 import RoomJoinGate from './components/RoomJoinGate'
 import RoomSession from './RoomSession'
@@ -45,6 +47,7 @@ export default function RoomPage() {
     onJoin,
     onLeave,
     onRemoveMember,
+    onUpdateProfile,
     onStartGame,
     onPlayCards,
     onPassTurn,
@@ -55,7 +58,22 @@ export default function RoomPage() {
 
   if (!ready || loading) {
     return (
-      <Box component="main" sx={screenSx}>
+      <Box component="main" sx={{ ...screenSx, position: 'relative' }}>
+        <Link
+          component={RouterLink}
+          to="/"
+          sx={{
+            position: 'absolute',
+            top: 16,
+            left: 16,
+            zIndex: 5,
+            fontWeight: 800,
+            color: themeLinkColor(theme),
+            textShadow: '0 1px 2px rgb(0 0 0 / 55%)',
+          }}
+        >
+          Lobby
+        </Link>
         <Typography color="common.white">Loading room…</Typography>
       </Box>
     )
@@ -104,6 +122,7 @@ export default function RoomPage() {
         onUnlock={() => run(() => roomsApi.unlockRoom(roomCode))}
         onLeave={onLeave}
         onRemoveMember={onRemoveMember}
+        onUpdateProfile={onUpdateProfile}
         onStartGame={onStartGame}
         onPlayCards={onPlayCards}
         onPassTurn={onPassTurn}

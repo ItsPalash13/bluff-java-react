@@ -524,6 +524,25 @@ export function useRoomSession() {
     })
   }
 
+  async function onUpdateProfile(displayName: string, avatarImageId: string) {
+    const name = resolveDisplayName(displayName)
+    setNameDraft(name)
+    const avatar = setAvatarImageId(avatarImageId)
+    setAvatarDraft(avatar)
+    playClick()
+    setError('')
+    setPending(true)
+    try {
+      applyRoom(await roomsApi.updateProfile(roomCode, name, avatar))
+      return true
+    } catch (err) {
+      setError(errorMessage(err, 'Could not update profile'))
+      return false
+    } finally {
+      setPending(false)
+    }
+  }
+
   async function onStartGame(cardsPerPlayer: number) {
     playClick()
     setError('')
@@ -634,6 +653,7 @@ export function useRoomSession() {
     onJoin,
     onLeave,
     onRemoveMember,
+    onUpdateProfile,
     onStartGame,
     onPlayCards,
     onPassTurn,

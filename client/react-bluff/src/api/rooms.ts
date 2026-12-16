@@ -59,6 +59,21 @@ export function leaveRoom(roomCode: string) {
   return api(`/api/rooms/${encodeURIComponent(roomCode)}/leave`, { method: 'POST' })
 }
 
+export function updateProfile(
+  roomCode: string,
+  displayName?: string | null,
+  avatarImageId?: string | null,
+) {
+  const body: MembershipBody = {}
+  if (displayName) body.displayName = displayName
+  if (avatarImageId) body.avatarImageId = avatarImageId
+  return api<Room>(`/api/rooms/${encodeURIComponent(roomCode)}/profile`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+}
+
 export function lockRoom(roomCode: string) {
   return api<Room>(`/api/rooms/${encodeURIComponent(roomCode)}/lock`, { method: 'POST' })
 }

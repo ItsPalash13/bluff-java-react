@@ -66,6 +66,11 @@ public class RoomSecurity {
 		return hasInRoomPermission(roomCode, PermissionCodes.LEAVE_ROOM);
 	}
 
+	/** Same membership gate as leave — update own display name / avatar. */
+	public boolean canUpdateProfile(String roomCode) {
+		return hasInRoomPermission(roomCode, PermissionCodes.LEAVE_ROOM);
+	}
+
 	/** Member-only room feed (fan-out). */
 	public boolean canPostFeed(String roomCode) {
 		return hasInRoomPermission(roomCode, PermissionCodes.LEAVE_ROOM);
