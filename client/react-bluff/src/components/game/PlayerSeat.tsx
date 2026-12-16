@@ -61,7 +61,9 @@ export default function PlayerSeat({
       ? 'Disconnected'
       : isPendingOut
         ? 'Pending out'
-        : null
+        : isTurn
+          ? 'Turn'
+          : null
   const online = !disconnected
   const borderColor = online ? '#3ecf6a' : '#e04545'
   const avatarPx = size === 'large' ? 76 : 56
@@ -160,6 +162,7 @@ export default function PlayerSeat({
     >
       {countBadge}
       <Box
+        className="player-seat__avatar-wrap"
         sx={{
           position: 'relative',
           width: avatarPx,
@@ -214,6 +217,7 @@ export default function PlayerSeat({
           />
         ) : null}
         <Avatar
+          className="player-seat__avatar"
           src={portrait || undefined}
           alt=""
           sx={{
@@ -228,9 +232,7 @@ export default function PlayerSeat({
                 ? 'linear-gradient(160deg, #d4a84b, #8a5a12)'
                 : 'linear-gradient(160deg, #6ea86a, #2f6b3a)',
             border: `${size === 'large' ? 4 : 3}px solid ${borderColor}`,
-            boxShadow: isTurn
-              ? `0 0 0 3px ${online ? 'rgb(62 207 106 / 35%)' : 'rgb(224 69 69 / 40%)'}, 0 0 16px rgb(232 184 74 / 55%)`
-              : `0 0 0 2px ${online ? 'rgb(62 207 106 / 25%)' : 'rgb(224 69 69 / 30%)'}, 0 4px 10px rgb(0 0 0 / 40%)`,
+            boxShadow: `0 0 0 2px ${online ? 'rgb(62 207 106 / 25%)' : 'rgb(224 69 69 / 30%)'}, 0 4px 10px rgb(0 0 0 / 40%)`,
             color: '#f6f1e7',
             '& img': {
               imageRendering: 'pixelated',
@@ -279,11 +281,18 @@ export default function PlayerSeat({
               px: 0.75,
               py: 0.15,
               borderRadius: 0.5,
-              bgcolor: 'rgb(246 239 228 / 88%)',
-              color: '#5a4030',
+              bgcolor:
+                statusLabel === 'Turn'
+                  ? 'color-mix(in srgb, var(--gt-accent) 88%, #1a1210)'
+                  : 'rgb(246 239 228 / 88%)',
+              color: statusLabel === 'Turn' ? '#1a1210' : '#5a4030',
               fontSize: '0.6rem',
               fontWeight: 700,
               whiteSpace: 'nowrap',
+              boxShadow:
+                statusLabel === 'Turn'
+                  ? '0 0 8px color-mix(in srgb, var(--gt-accent) 55%, transparent)'
+                  : 'none',
             }}
           >
             {statusLabel}

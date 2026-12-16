@@ -9,7 +9,7 @@ const pixelArt: GameTheme = {
   label: 'Pixel Art',
   homeBackgroundUrl: `${ROOT}/home-background-1.png`,
   roomBackgroundUrl: `${ROOT}/room-background.png`,
-  gameBackgroundUrl: `${ROOT}/game-background.png`,
+  gameBackgroundUrl: `${ROOT}/game-background-2.png`,
   cardsRoot: CARDS_ROOT,
   cardBackUrls: cardBackUrls(CARDS_ROOT),
   faceCardUrl: (rank, suit) => faceCardUrl(CARDS_ROOT, rank, suit),

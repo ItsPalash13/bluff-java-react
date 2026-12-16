@@ -8,6 +8,8 @@ import {
   useState,
   type ReactNode,
 } from 'react'
+import { preloadSfx } from './sfx'
+import { setSoundEnabled } from './soundGate'
 
 const MUSIC_SRC = `/sounds/music/${encodeURIComponent("Grandpa's Smoke.mp3")}`
 
@@ -26,10 +28,17 @@ export function useMusicPlayer() {
   return value
 }
 
-/** Owns one looping track; starts paused (browser autoplay policy + default UX). */
+/** Owns looping music + the global sound gate for SFX; starts muted. */
 export default function MusicPlayerProvider({ children }: { children: ReactNode }) {
   const audioRef = useRef<HTMLAudioElement | null>(null)
   const [playing, setPlaying] = useState(false)
+
+  useEffect(() => {
+    setSoundEnabled(playing)
+    if (playing) {
+      preloadSfx()
+    }
+  }, [playing])
 
   useEffect(() => {
     const audio = new Audio(MUSIC_SRC)
@@ -37,7 +46,9 @@ export default function MusicPlayerProvider({ children }: { children: ReactNode 
     audio.preload = 'auto'
     audio.volume = 0.4
     audioRef.current = audio
+    setSoundEnabled(false)
     return () => {
+      setSoundEnabled(false)
       audio.pause()
       audio.removeAttribute('src')
       audio.load()

@@ -18,6 +18,7 @@ import { avatarUrl } from '../../gameThemes'
 import { useGameTheme } from '../../gameThemes/GameThemeProvider'
 import FullscreenToggle from '../FullscreenToggle'
 import MusicToggle from '../MusicToggle'
+import { playPutCards } from '../../sounds/sfx'
 import CardPile from './CardPile'
 import DeclareRankPopup from './DeclareRankPopup'
 import {
@@ -275,6 +276,10 @@ export default function GameTable({
       return
     }
     const cards = selected.map((index) => hand[index]).filter(Boolean)
+    if (cards.length === 0) {
+      return
+    }
+    playPutCards()
     onPlayCards?.(cards, isNewRound ? rank : undefined)
   }
 

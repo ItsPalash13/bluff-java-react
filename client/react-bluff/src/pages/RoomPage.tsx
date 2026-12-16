@@ -51,6 +51,7 @@ import {
 import { useGameTheme } from '../gameThemes/GameThemeProvider'
 import { getAvatarImageId, setAvatarImageId } from '../guest/avatarPreference'
 import { getDisplayName, resolveDisplayName } from '../guest/displayName'
+import { playClick, playPutCards } from '../sounds/sfx'
 import type {
   Actor,
   ActorRef,
@@ -436,7 +437,6 @@ export default function RoomPage() {
           navigate('/', { replace: true })
           break
         case 'GAME_STARTED':
-        case 'GAME_CARDS_PLAYED':
         case 'GAME_PASSED':
         case 'GAME_FLUSHED':
           if (event.game) {
@@ -444,6 +444,23 @@ export default function RoomPage() {
           }
           void refreshGame().catch(() => {})
           break
+        case 'GAME_CARDS_PLAYED': {
+          const self = meRef.current
+          const last = event.game?.lastPlayActor
+          const playedBySelf =
+            Boolean(self && last) &&
+            self!.type === last!.actorType &&
+            self!.id === last!.actorId
+          // Local play already plays SFX in GameTable; only echo for others.
+          if (!playedBySelf) {
+            playPutCards()
+          }
+          if (event.game) {
+            applyGame({ game: event.game })
+          }
+          void refreshGame().catch(() => {})
+          break
+        }
         case 'GAME_CHALLENGED': {
           const result = buildChallengeResult(event)
           if (result) {
@@ -563,6 +580,7 @@ export default function RoomPage() {
 
   async function onJoin(event: FormEvent, asSpectator = false) {
     event.preventDefault()
+    playClick()
     setError('')
     setPending(true)
     try {
@@ -610,6 +628,7 @@ export default function RoomPage() {
   }
 
   async function onStartGame(cardsPerPlayer: number) {
+    playClick()
     setError('')
     setPending(true)
     try {
@@ -1306,7 +1325,12 @@ function RoomSession({
               <Typography variant="h1" sx={{ m: 0 }}>
                 {room.code}
               </Typography>
-              <Tooltip title={linkCopied ? 'Link copied' : 'Copy invite link'}>
+              <Tooltip
+                title={linkCopied ? 'Link copied' : 'Copy invite link'}
+                slotProps={{
+                  popper: { container: composePortalHost ?? undefined },
+                }}
+              >
                 <IconButton
                   size="small"
                   aria-label="Copy invite link"
@@ -1518,8 +1542,10 @@ function RoomSession({
                         }
                       : { bgcolor: '#fffdf8' }
                   }
-                  MenuProps={
-                    theme.id === 'pixel-art'
+                  MenuProps={{
+                    // Must stay inside `.app-orient` or the list is invisible in browser fullscreen.
+                    container: composePortalHost ?? undefined,
+                    ...(theme.id === 'pixel-art'
                       ? {
                           PaperProps: {
                             sx: {
@@ -1530,8 +1556,8 @@ function RoomSession({
                             },
                           },
                         }
-                      : undefined
-                  }
+                      : null),
+                  }}
                 >
                   {handSizes.map((value) => (
                     <MenuItem key={value} value={value}>
@@ -1541,7 +1567,12 @@ function RoomSession({
                 </Select>
               </FormControl>
               {isAdmin ? (
-                <Tooltip title={!canStart ? waitHint : ''}>
+                <Tooltip
+                  title={!canStart ? waitHint : ''}
+                  slotProps={{
+                    popper: { container: composePortalHost ?? undefined },
+                  }}
+                >
                   <span>
                     <Button
                       type="button"

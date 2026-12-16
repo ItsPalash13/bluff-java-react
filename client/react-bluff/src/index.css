@@ -487,10 +487,10 @@ body:has(.game-table) .app-corner-dock {
 /* Phone / short landscape: compact self seat tucked in the corner. */
 @media (max-height: 500px), (max-width: 720px) {
   .game-table__self {
-    left: 4px;
-    bottom: 6px;
+    left: 6px;
+    bottom: 14px;
     z-index: 500;
-    transform: scale(0.68);
+    transform: scale(0.84);
     transform-origin: bottom left;
   }
 
@@ -769,6 +769,50 @@ body:has(.game-table) .app-corner-dock {
   height: 52px;
 }
 
+/* Expanding accent rings around the seat whose turn it is */
+.player-seat--turn .player-seat__avatar-wrap::before,
+.player-seat--turn .player-seat__avatar-wrap::after {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  border: 2px solid var(--gt-accent);
+  pointer-events: none;
+  z-index: 0;
+  animation: player-seat-turn-radiate 1.8s ease-out infinite;
+}
+
+.player-seat--turn .player-seat__avatar-wrap::after {
+  animation-delay: 0.9s;
+}
+
+@keyframes player-seat-turn-radiate {
+  0% {
+    transform: scale(1);
+    opacity: 0.85;
+    box-shadow: 0 0 8px color-mix(in srgb, var(--gt-accent) 55%, transparent);
+  }
+  100% {
+    transform: scale(1.55);
+    opacity: 0;
+    box-shadow: 0 0 22px color-mix(in srgb, var(--gt-accent) 15%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .player-seat--turn .player-seat__avatar-wrap::before,
+  .player-seat--turn .player-seat__avatar-wrap::after {
+    animation: none;
+    opacity: 0.55;
+    transform: scale(1.08);
+    box-shadow: 0 0 12px color-mix(in srgb, var(--gt-accent) 50%, transparent);
+  }
+
+  .player-seat--turn .player-seat__avatar-wrap::after {
+    display: none;
+  }
+}
+
 .player-seat__crown {
   position: absolute;
   left: 50%;
@@ -784,6 +828,8 @@ body:has(.game-table) .app-corner-dock {
 }
 
 .player-seat__avatar {
+  position: relative;
+  z-index: 1;
   width: 52px;
   height: 52px;
   border-radius: 50%;
@@ -813,14 +859,16 @@ body:has(.game-table) .app-corner-dock {
 
 .player-seat--turn.player-seat--online .player-seat__avatar {
   box-shadow:
-    0 0 0 3px rgb(62 207 106 / 35%),
-    0 0 16px rgb(232 184 74 / 55%);
+    0 0 0 3px color-mix(in srgb, var(--gt-accent) 55%, transparent),
+    0 0 14px color-mix(in srgb, var(--gt-accent) 65%, transparent),
+    0 0 28px color-mix(in srgb, var(--gt-accent) 40%, transparent);
 }
 
 .player-seat--turn.player-seat--offline .player-seat__avatar {
   box-shadow:
-    0 0 0 3px rgb(224 69 69 / 40%),
-    0 0 16px rgb(232 184 74 / 45%);
+    0 0 0 3px color-mix(in srgb, var(--gt-accent) 45%, transparent),
+    0 0 14px color-mix(in srgb, var(--gt-accent) 55%, transparent),
+    0 0 28px color-mix(in srgb, var(--gt-accent) 30%, transparent);
 }
 
 .player-seat--self .player-seat__avatar {

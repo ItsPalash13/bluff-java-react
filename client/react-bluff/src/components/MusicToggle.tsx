@@ -9,7 +9,7 @@ type MusicToggleProps = {
   size?: 'small' | 'medium'
 }
 
-/** Sound FAB — paused by default; toggles looping background music. */
+/** Sound FAB — off by default; toggles music and game SFX together. */
 export default function MusicToggle({ size = 'medium' }: MusicToggleProps) {
   const { theme } = useGameTheme()
   const { playing, toggle } = useMusicPlayer()
@@ -19,7 +19,7 @@ export default function MusicToggle({ size = 'medium' }: MusicToggleProps) {
     <Fab
       size={compact ? 'small' : 'medium'}
       color="inherit"
-      aria-label={playing ? 'Pause music' : 'Play music'}
+      aria-label={playing ? 'Mute sound' : 'Unmute sound'}
       aria-pressed={playing}
       onClick={toggle}
       sx={{

@@ -20,6 +20,7 @@ import { themeInsetSx, themePanelSx, themeSectionSx, themeSurfaceSx } from '../g
 import { useGameTheme } from '../gameThemes/GameThemeProvider'
 import { getAvatarImageId, setAvatarImageId } from '../guest/avatarPreference'
 import { getDisplayName, resolveDisplayName } from '../guest/displayName'
+import { playClick } from '../sounds/sfx'
 import type { Room } from '../types'
 
 const screenLayoutSx = {
@@ -89,6 +90,7 @@ export default function HomePage() {
 
   async function onGuestCreateRoom(event: FormEvent) {
     event.preventDefault()
+    playClick()
     const displayName = resolveDisplayName(nameDraft)
     setNameDraft(displayName)
     setError('')
@@ -104,6 +106,7 @@ export default function HomePage() {
   }
 
   async function onCreate() {
+    playClick()
     setError('')
     setPending(true)
     try {
@@ -117,6 +120,7 @@ export default function HomePage() {
 
   async function onJoin(event: FormEvent, asSpectator = false) {
     event.preventDefault()
+    playClick()
     setError('')
     setPending(true)
     try {
