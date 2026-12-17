@@ -90,11 +90,16 @@ export function useRoomSession() {
     const challengerName = challengerPlayer?.displayName || playerLabel(players, challenger)
     const accusedName = accusedPlayer?.displayName || playerLabel(players, accused)
     const cards = Array.isArray(event.cards) ? event.cards : []
+    const self = meRef.current
+    const isSelf = (ref: ActorRef) =>
+      Boolean(self && ref.actorType === self.type && ref.actorId === self.id)
     return bluffCaught
       ? {
           bluffCaught: true,
           winnerName: challengerName,
           loserName: accusedName,
+          winnerIsYou: isSelf(challenger),
+          loserIsYou: isSelf(accused),
           winnerAvatarImageId: challengerPlayer?.avatarImageId,
           loserAvatarImageId: accusedPlayer?.avatarImageId,
           cards,
@@ -103,6 +108,8 @@ export function useRoomSession() {
           bluffCaught: false,
           winnerName: accusedName,
           loserName: challengerName,
+          winnerIsYou: isSelf(accused),
+          loserIsYou: isSelf(challenger),
           winnerAvatarImageId: accusedPlayer?.avatarImageId,
           loserAvatarImageId: challengerPlayer?.avatarImageId,
           cards,

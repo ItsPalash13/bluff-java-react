@@ -12,9 +12,17 @@ export type ChallengeResultInfo = {
   bluffCaught: boolean
   winnerName: string
   loserName: string
+  winnerIsYou?: boolean
+  loserIsYou?: boolean
   winnerAvatarImageId?: string | null
   loserAvatarImageId?: string | null
   cards: PlayingCard[]
+}
+
+function challengeHeadline(result: ChallengeResultInfo) {
+  const a = result.winnerIsYou ? 'You' : result.winnerName
+  const b = result.loserIsYou ? 'you' : result.loserName
+  return `${a} ${result.bluffCaught ? 'caught' : 'tricked'} ${b}!`
 }
 
 type ChallengeResultPopupProps = {
@@ -163,8 +171,8 @@ export default function ChallengeResultPopup({
           sx={{ alignItems: 'center', justifyContent: 'space-between' }}
         >
           <SideColumn
-            name={result.winnerName}
-            badge="WINNER!"
+            name={result.winnerIsYou ? 'You' : result.winnerName}
+            badge={result.bluffCaught ? 'CAUGHT!' : 'SAFE!'}
             badgeColor="#f5d76e"
             avatarImageId={result.winnerAvatarImageId}
           />
@@ -181,7 +189,7 @@ export default function ChallengeResultPopup({
                 textShadow: '0 2px 0 rgb(0 0 0 / 35%)',
               }}
             >
-              {result.bluffCaught ? 'Correct Call' : 'Incorrect Call'}
+              {challengeHeadline(result)}
             </Typography>
 
             <Stack
@@ -260,8 +268,8 @@ export default function ChallengeResultPopup({
           </Stack>
 
           <SideColumn
-            name={result.loserName}
-            badge="BUSTED!"
+            name={result.loserIsYou ? 'You' : result.loserName}
+            badge={result.bluffCaught ? 'BUSTED!' : 'GOT TRICKED!'}
             badgeColor="#cfd8e6"
             avatarImageId={result.loserAvatarImageId}
           />
