@@ -6,6 +6,7 @@ import App from './App'
 import FullscreenToggle from './components/FullscreenToggle'
 import MusicToggle from './components/MusicToggle'
 import { AuthProvider } from './auth/AuthProvider'
+import { scheduleAssetWarmup } from './boot/assetWarmup'
 import { markAppReady } from './boot/bootLoader'
 import { ServerHealthProvider } from './boot/ServerHealthProvider'
 import { GameThemeProvider } from './themes'
@@ -46,3 +47,5 @@ createRoot(root).render(
 // Dismiss the HTML splash as soon as React is running — don't wait on auth/backend.
 // Backend wait is the frontend BootProgressPanel (middle step).
 markAppReady()
+// Warm images in the background; never block boot/health on them.
+scheduleAssetWarmup()

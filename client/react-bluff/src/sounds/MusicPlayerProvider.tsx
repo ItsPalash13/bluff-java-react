@@ -28,7 +28,7 @@ export function useMusicPlayer() {
   return value
 }
 
-/** Owns looping music + the global sound gate for SFX; starts muted. */
+/** Owns looping music + the global sound gate for SFX; starts muted. Audio loads lazily on first unmute. */
 export default function MusicPlayerProvider({ children }: { children: ReactNode }) {
   const audioRef = useRef<HTMLAudioElement | null>(null)
   const [playing, setPlaying] = useState(false)
@@ -41,14 +41,13 @@ export default function MusicPlayerProvider({ children }: { children: ReactNode 
   }, [playing])
 
   useEffect(() => {
-    const audio = new Audio(MUSIC_SRC)
-    audio.loop = true
-    audio.preload = 'auto'
-    audio.volume = 0.4
-    audioRef.current = audio
     setSoundEnabled(false)
     return () => {
       setSoundEnabled(false)
+      const audio = audioRef.current
+      if (!audio) {
+        return
+      }
       audio.pause()
       audio.removeAttribute('src')
       audio.load()
@@ -56,11 +55,24 @@ export default function MusicPlayerProvider({ children }: { children: ReactNode 
     }
   }, [])
 
-  const toggle = useCallback(() => {
-    const audio = audioRef.current
-    if (!audio) {
-      return
+  const ensureAudio = useCallback(() => {
+    if (audioRef.current) {
+      return audioRef.current
     }
+    const audio = new Audio(MUSIC_SRC)
+    audio.loop = true
+    audio.preload = 'auto'
+    audio.volume = 0.4
+    const onPlay = () => setPlaying(true)
+    const onPause = () => setPlaying(false)
+    audio.addEventListener('play', onPlay)
+    audio.addEventListener('pause', onPause)
+    audioRef.current = audio
+    return audio
+  }, [])
+
+  const toggle = useCallback(() => {
+    const audio = ensureAudio()
     if (!audio.paused) {
       audio.pause()
       setPlaying(false)
@@ -70,22 +82,7 @@ export default function MusicPlayerProvider({ children }: { children: ReactNode 
       .play()
       .then(() => setPlaying(true))
       .catch(() => setPlaying(false))
-  }, [])
-
-  useEffect(() => {
-    const audio = audioRef.current
-    if (!audio) {
-      return undefined
-    }
-    const onPlay = () => setPlaying(true)
-    const onPause = () => setPlaying(false)
-    audio.addEventListener('play', onPlay)
-    audio.addEventListener('pause', onPause)
-    return () => {
-      audio.removeEventListener('play', onPlay)
-      audio.removeEventListener('pause', onPause)
-    }
-  }, [])
+  }, [ensureAudio])
 
   const value = useMemo(() => ({ playing, toggle }), [playing, toggle])
 

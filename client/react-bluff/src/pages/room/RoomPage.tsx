@@ -1,7 +1,6 @@
 import { Link as RouterLink } from 'react-router-dom'
 import Box from '@mui/material/Box'
 import Link from '@mui/material/Link'
-import Typography from '@mui/material/Typography'
 import * as roomsApi from '../../api/rooms'
 import { themeLinkColor, themeSurfaceSx, useGameTheme } from '../../themes'
 import RoomRealtimeProvider from '../../ws/RoomRealtimeProvider'
@@ -74,7 +73,6 @@ export default function RoomPage() {
         >
           Lobby
         </Link>
-        <Typography color="common.white">Loading room…</Typography>
       </Box>
     )
   }
