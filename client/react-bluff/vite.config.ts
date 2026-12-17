@@ -1,6 +1,6 @@
 import type { Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
 
 /** Soft-cache the HTML shell so revisit paints quickly. */
 function htmlCacheHeaders(): Plugin {
@@ -33,14 +33,22 @@ function htmlCacheHeaders(): Plugin {
   }
 }
 
-export default defineConfig({
-  plugins: [react(), htmlCacheHeaders()],
-  define: {
-    global: 'globalThis',
-  },
-  // TEMP: LAN access — revert to default (localhost) when done
-  server: {
-    host: '0.0.0.0',
-    port: 5173,
-  },
+function bindAllInterfaces(value: string | undefined) {
+  return /^(1|true|yes)$/i.test(value ?? '')
+}
+
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), 'VITE_')
+  // Localhost only. Set VITE_BIND_ALL=true to listen on 0.0.0.0.
+  const host = bindAllInterfaces(env.VITE_BIND_ALL) ? '0.0.0.0' : 'localhost'
+  return {
+    plugins: [react(), htmlCacheHeaders()],
+    define: {
+      global: 'globalThis',
+    },
+    server: {
+      host,
+      port: 5173,
+    },
+  }
 })
