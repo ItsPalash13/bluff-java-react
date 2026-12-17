@@ -26,6 +26,7 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import com.palashvishwas.games.spring_bluff.identity.actor.adapter.in.web.AnonymousIdentityFilter;
 import com.palashvishwas.games.spring_bluff.identity.actor.config.IdentityProperties;
 import com.palashvishwas.games.spring_bluff.identity.actor.domain.IdentityMode;
+import com.palashvishwas.games.spring_bluff.platform.config.CorsOriginsProperties;
 
 /**
  * Spring Security filter chain: authentication + coarse HTTP access.
@@ -93,13 +94,9 @@ public class SecurityConfig {
 	}
 
 	@Bean
-	CorsConfigurationSource corsConfigurationSource() {
+	CorsConfigurationSource corsConfigurationSource(CorsOriginsProperties corsOrigins) {
 		CorsConfiguration config = new CorsConfiguration();
-		// TEMP: allow LAN Vite origins; tighten back to localhost when done
-		config.setAllowedOriginPatterns(List.of(
-				"http://localhost:5173",
-				"http://127.0.0.1:5173",
-				"http://*:5173"));
+		config.setAllowedOriginPatterns(corsOrigins.getAllowedOriginPatterns());
 		config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
 		config.setAllowedHeaders(List.of("*"));
 		config.setAllowCredentials(true);

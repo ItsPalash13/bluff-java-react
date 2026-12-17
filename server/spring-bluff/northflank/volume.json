@@ -1,0 +1,13 @@
+{
+  "name": "sqlite-data",
+  "mounts": [
+    {
+      "containerMountPath": "/data"
+    }
+  ],
+  "spec": {
+    "accessMode": "ReadWriteOnce",
+    "storageClassName": "nvme",
+    "storageSize": 1024
+  }
+}

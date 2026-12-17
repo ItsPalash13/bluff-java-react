@@ -1,0 +1,65 @@
+{
+  "name": "spring-bluff",
+  "description": "Bluff Spring Boot API with SQLite",
+  "billing": {
+    "deploymentPlan": "nf-compute-50",
+    "buildPlan": "nf-compute-100-2"
+  },
+  "deployment": {
+    "instances": 1,
+    "docker": {
+      "configType": "default"
+    },
+    "storage": {
+      "ephemeralStorage": {
+        "storageSize": 4096
+      }
+    }
+  },
+  "ports": [
+    {
+      "name": "http",
+      "internalPort": 8080,
+      "public": true,
+      "protocol": "HTTP"
+    }
+  ],
+  "vcsData": {
+    "projectUrl": "https://github.com/ItsPalash13/bluff-java-react",
+    "projectType": "github",
+    "projectBranch": "master"
+  },
+  "buildSettings": {
+    "dockerfile": {
+      "buildEngine": "buildkit",
+      "dockerFilePath": "/Dockerfile",
+      "dockerWorkDir": "/server/spring-bluff",
+      "buildkit": {
+        "useCache": true
+      }
+    }
+  },
+  "runtimeEnvironment": {
+    "SPRING_PROFILES_ACTIVE": "sqlite",
+    "SERVER_ADDRESS": "0.0.0.0",
+    "BLUFF_BIND_ALL": "true",
+    "SPRING_DATASOURCE_URL": "jdbc:sqlite:/data/bluff.db",
+    "BLUFF_CORS_ALLOWED_ORIGIN_PATTERNS": "http://localhost:5173,http://127.0.0.1:5173,https://*.vercel.app,https://*"
+  },
+  "healthChecks": [
+    {
+      "protocol": "HTTP",
+      "type": "readinessProbe",
+      "path": "/api/health",
+      "port": 8080,
+      "initialDelaySeconds": 40,
+      "periodSeconds": 15,
+      "timeoutSeconds": 5,
+      "failureThreshold": 6,
+      "successThreshold": 1
+    }
+  ],
+  "createOptions": {
+    "volumesToAttach": ["sqlite-data"]
+  }
+}

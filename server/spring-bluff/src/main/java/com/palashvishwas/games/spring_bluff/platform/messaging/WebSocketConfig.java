@@ -11,6 +11,8 @@ import org.springframework.web.socket.config.annotation.StompEndpointRegistry;
 import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerConfigurer;
 import org.springframework.web.socket.server.support.HttpSessionHandshakeInterceptor;
 
+import com.palashvishwas.games.spring_bluff.platform.config.CorsOriginsProperties;
+
 /**
  * websoc1 — Shared STOMP over WebSocket: endpoint + in-JVM broker.
  * Feature modules (e.g. room) register their own inbound interceptors separately.
@@ -20,10 +22,13 @@ import org.springframework.web.socket.server.support.HttpSessionHandshakeInterce
 public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
 	private final TaskScheduler stompBrokerTaskScheduler;
+	private final CorsOriginsProperties corsOrigins;
 
 	public WebSocketConfig(
-			@Qualifier("stompBrokerTaskScheduler") TaskScheduler stompBrokerTaskScheduler) {
+			@Qualifier("stompBrokerTaskScheduler") TaskScheduler stompBrokerTaskScheduler,
+			CorsOriginsProperties corsOrigins) {
 		this.stompBrokerTaskScheduler = stompBrokerTaskScheduler;
+		this.corsOrigins = corsOrigins;
 	}
 
 	/** websoc1.1 — Scheduler so the broker can send heartbeats. */
@@ -55,11 +60,7 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 	@Override
 	public void registerStompEndpoints(StompEndpointRegistry registry) {
 		registry.addEndpoint("/ws")
-				// TEMP: LAN Vite origins; tighten back to localhost when done
-				.setAllowedOriginPatterns(
-						"http://localhost:5173",
-						"http://127.0.0.1:5173",
-						"http://*:5173")
+				.setAllowedOriginPatterns(corsOrigins.getAllowedOriginPatterns().toArray(String[]::new))
 				.addInterceptors(new HttpSessionHandshakeInterceptor());
 	}
 }
