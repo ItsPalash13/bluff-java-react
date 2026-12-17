@@ -4,6 +4,8 @@ import { whenBootFinished } from './bootLoader'
 
 const POLL_MS = 900
 const LABEL_ROTATE_MS = 4000
+/** Require a few misses before flipping back to the wait screen (avoids blips). */
+const FAIL_STREAK_TO_UNREADY = 2
 
 const LOADING_LABELS = [
   'Shuffling the deck…',
@@ -44,7 +46,7 @@ function pickLabel(pool: string[], tick: number): string {
 
 /**
  * Frontend-owned backend wait: fake progress to 95%, then creep until /api/health is OK.
- * HTML splash only waits for React; this hook owns the “no backend” loader.
+ * Keeps polling after ready; if health fails again, returns to the wait screen.
  */
 export function useBackendHealth() {
   const [healthOk, setHealthOk] = useState(false)
@@ -66,42 +68,55 @@ export function useBackendHealth() {
   }, [])
 
   useEffect(() => {
-    if (!htmlDone || ready) return
+    if (!htmlDone) return
 
     let active = true
     let ok = false
-    let done = false
+    let failStreak = 0
     let value = 2
 
     async function poll() {
-      if (!active || ok) return
-      if (await fetchHealthOk()) {
-        if (!active) return
-        ok = true
-        setHealthOk(true)
-        done = true
-        value = 100
-        setProgress(100)
-        setReady(true)
-        return
+      if (!active) return
+      const nextOk = await fetchHealthOk()
+      if (!active) return
+
+      if (nextOk) {
+        failStreak = 0
+        if (!ok) {
+          ok = true
+          value = 100
+          setProgress(100)
+          setHealthOk(true)
+          setReady(true)
+        }
+      } else {
+        failStreak += 1
+        if (ok && failStreak >= FAIL_STREAK_TO_UNREADY) {
+          ok = false
+          value = Math.max(value, 95)
+          setProgress(value)
+          setHealthOk(false)
+          setReady(false)
+        } else if (!ok) {
+          setHealthOk(false)
+          setReady(false)
+        }
       }
       window.setTimeout(poll, POLL_MS)
     }
 
     const timer = window.setInterval(() => {
-      if (!active || done) return
-      if (!ok) {
-        if (value < 95) {
-          value = Math.min(95, value + Math.max(0.55, (95 - value) * 0.045))
-        } else {
-          value = Math.min(99.2, value + 0.012)
-        }
-        setProgress(value)
+      if (!active || ok) return
+      if (value < 95) {
+        value = Math.min(95, value + Math.max(0.55, (95 - value) * 0.045))
+      } else {
+        value = Math.min(99.2, value + 0.012)
       }
+      setProgress(value)
     }, 80)
 
     const labelTimer = window.setInterval(() => {
-      if (!active || done) return
+      if (!active || ok) return
       setLabelTick((n) => n + 1)
     }, LABEL_ROTATE_MS)
 
@@ -112,7 +127,7 @@ export function useBackendHealth() {
       window.clearInterval(timer)
       window.clearInterval(labelTimer)
     }
-  }, [htmlDone, ready])
+  }, [htmlDone])
 
   const label = ready
     ? 'Ready'

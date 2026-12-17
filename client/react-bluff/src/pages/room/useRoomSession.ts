@@ -514,11 +514,15 @@ export function useRoomSession() {
     setPending(true)
     try {
       await roomsApi.leaveRoom(roomCode)
-      navigate('/', { replace: true })
-    } catch (err) {
-      setError(errorMessage(err, 'Could not leave room'))
-      setPending(false)
+    } catch {
+      // Still leave locally if the API is down / unreachable.
     }
+    setRoom(null)
+    setGame(null)
+    setHand([])
+    setSpeechBubbles([])
+    setPending(false)
+    navigate('/', { replace: true })
   }
 
   async function onRemoveMember(member: RoomMember) {

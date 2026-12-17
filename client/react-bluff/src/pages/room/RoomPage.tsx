@@ -2,6 +2,9 @@ import { Link as RouterLink } from 'react-router-dom'
 import Box from '@mui/material/Box'
 import Link from '@mui/material/Link'
 import * as roomsApi from '../../api/rooms'
+import { isHtmlBootPending, isHtmlBootVisible } from '../../boot/bootLoader'
+import BootWaitingScreen from '../../boot/BootWaitingScreen'
+import { useServerHealth } from '../../boot/ServerHealthProvider'
 import { themeLinkColor, themeSurfaceSx, useGameTheme } from '../../themes'
 import RoomRealtimeProvider from '../../ws/RoomRealtimeProvider'
 import RoomJoinGate from './components/RoomJoinGate'
@@ -14,10 +17,24 @@ const screenLayoutSx = {
   p: 3,
 }
 
+/** Wait for backend health before mounting room session (avoids Failed to fetch on join). */
 export default function RoomPage() {
   const { theme } = useGameTheme()
+  const server = useServerHealth()
   const screenSx = { ...themeSurfaceSx(theme, 'room'), ...screenLayoutSx }
-  const session = useRoomSession()
+
+  if (!server.ready) {
+    if (isHtmlBootPending() || isHtmlBootVisible()) {
+      return <Box component="main" sx={screenSx} />
+    }
+    return <BootWaitingScreen progress={server.progress} label={server.label} />
+  }
+
+  return <RoomPageContent screenSx={screenSx} />
+}
+
+function RoomPageContent({ screenSx }: { screenSx: Record<string, unknown> }) {
+  const { theme } = useGameTheme()
   const {
     roomCode,
     ready,
@@ -53,7 +70,7 @@ export default function RoomPage() {
     onChallenge,
     showPlayerSpeech,
     run,
-  } = session
+  } = useRoomSession()
 
   if (!ready || loading) {
     return (
