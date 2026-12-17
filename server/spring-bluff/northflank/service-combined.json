@@ -2,8 +2,7 @@
   "name": "spring-bluff",
   "description": "Bluff Spring Boot API with SQLite",
   "billing": {
-    "deploymentPlan": "nf-compute-50",
-    "buildPlan": "nf-compute-100-2"
+    "deploymentPlan": "nf-compute-20"
   },
   "deployment": {
     "instances": 1,
@@ -12,7 +11,7 @@
     },
     "storage": {
       "ephemeralStorage": {
-        "storageSize": 4096
+        "storageSize": 1024
       }
     }
   },
@@ -32,10 +31,10 @@
   "buildSettings": {
     "dockerfile": {
       "buildEngine": "buildkit",
-      "dockerFilePath": "/Dockerfile",
+      "dockerFilePath": "/server/spring-bluff/Dockerfile",
       "dockerWorkDir": "/server/spring-bluff",
       "buildkit": {
-        "useCache": true
+        "useCache": false
       }
     }
   },

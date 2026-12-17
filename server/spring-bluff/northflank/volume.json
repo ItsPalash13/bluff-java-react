@@ -8,6 +8,6 @@
   "spec": {
     "accessMode": "ReadWriteOnce",
     "storageClassName": "nvme",
-    "storageSize": 1024
+    "storageSize": 6144
   }
 }
