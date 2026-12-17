@@ -1,0 +1,67 @@
+Client timers (react-bluff)
+==========================
+
+Boot / splash
+-------------
+index.html
+  - 2000ms (THRESHOLD_MS)
+    If React has not called markAppReady, show the inbuilt stuck progress bar under the logo.
+  - ~700ms (requestAnimationFrame fill)
+    Animate that bar from ~8% to 100%, then stick until frontend arrives.
+
+src/boot/assetWarmup.ts
+  - 400ms delay
+    Start priority image warmup (home/room backgrounds, favicon, bluff.png).
+  - requestIdleCallback with 2500ms timeout (fallback: setTimeout 2500ms)
+    Warm secondary images (game background, avatars, one card back).
+
+src/boot/useBackendHealth.ts
+  - 900ms (POLL_MS)
+    Retry GET /api/health while backend is down.
+  - 80ms setInterval
+    Fake progress tick toward 95%, then creep while waiting.
+  - 4000ms (LABEL_ROTATE_MS)
+    Rotate loader status text (“Waiting for server…”, “Almost there…”, etc.).
+
+
+Presence UI
+-----------
+src/hooks/usePresenceOnline.ts
+  - 5000ms (PRESENCE_OFFLINE_GRACE_MS)
+    Keep green ring / “online” look after disconnect; flip to red only if still offline.
+
+
+Room / game UI
+--------------
+src/pages/room/useRoomSession.ts
+  - 3000ms (SPEECH_MS)
+    Auto-clear player speech bubbles.
+  - 4000ms
+    Auto-dismiss toast notifications.
+
+src/pages/room/components/RoomLobby.tsx
+  - 1600ms
+    Reset “link copied” tooltip state after copying invite link.
+
+src/pages/room/game/GameTable.tsx
+  - 250ms setInterval (two places)
+    Refresh turn-timer countdown UI.
+
+src/pages/room/game/ChallengeResultPopup.tsx
+  - 3000ms (durationMs default)
+    Auto-close challenge result overlay.
+
+
+Realtime
+--------
+src/ws/roomSocket.ts
+  - RECONNECT_WINDOW_MS = 5000ms
+    Sliding window for reconnect flapping detection (with MAX_ROOM_RECONNECTS_IN_WINDOW).
+  - Reconnect backoff: min(1000 * 2^(attempt-1), 15000ms) + 0–400ms jitter
+    Delay before each reconnect attempt (absolute ceiling MAX_ROOM_RECONNECT_ATTEMPTS).
+
+
+Notes
+-----
+- Music/SFX are not on fixed timers; audio loads lazily on unmute / first play.
+- Asset warmup never blocks boot or health; it is fire-and-forget.

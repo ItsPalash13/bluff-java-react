@@ -1,0 +1,46 @@
+Server timers (spring-bluff)
+============================
+
+Game turn
+---------
+src/main/java/.../game/domain/model/GameSettings.java
+  - DEFAULT_TURN_TIMEOUT = 30 seconds
+    Default per-turn deadline when a game is dealt.
+
+src/main/java/.../game/adapter/out/timer/ScheduledGameTurnTimer.java
+  - ScheduledExecutorService delay = max(0, deadlineAt - now)
+    Fires HandleTurnTimeoutUseCase when a player’s turn expires.
+    Synced/cancelled from GameLifecycleService on play/pass/challenge/start/end.
+
+
+Room idle TTL
+-------------
+src/main/resources/application.properties
+  - bluff.room.idle-ttl=15m
+    Configured idle lifetime for empty/idle rooms.
+
+src/main/java/.../room/adapter/out/timer/ScheduledRoomIdleTtl.java
+  - Per-room ScheduledExecutorService task using idleTtl (default 15 minutes)
+    Expires a room when it stays idle past the TTL; touch() resets the schedule.
+
+
+WebSocket / STOMP
+-----------------
+src/main/java/.../platform/messaging/WebSocketConfig.java
+  - ThreadPoolTaskScheduler ("ws-heartbeat-")
+    Broker heartbeat scheduler so STOMP connections can send heartbeats.
+
+
+Tests (not production runtime)
+------------------------------
+src/test/.../ScheduledRoomIdleTtlTest.java
+  - Uses short durations (e.g. 40–80ms) to assert idle TTL behavior.
+
+src/test/.../HandleTimeoutTest.java
+  - Uses Duration.ofSeconds(10) (and similar) for turn-timeout domain tests.
+
+
+Notes
+-----
+- Client reconnect/backoff and UI countdown ticks live in react-bluff/TIMERS.txt.
+- Turn timeout value may be overridden when creating GameSettings; 30s is the default constant.

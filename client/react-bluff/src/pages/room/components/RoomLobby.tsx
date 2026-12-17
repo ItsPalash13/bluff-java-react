@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Link as RouterLink } from 'react-router-dom'
 import Alert from '@mui/material/Alert'
 import Avatar from '@mui/material/Avatar'
@@ -22,6 +22,7 @@ import SpeechBubble from '../../../components/SpeechBubble'
 import ToastStack, { type Toast } from '../../../components/ToastStack'
 import { getAvatarImageId } from '../../../guest/avatarPreference'
 import { getDisplayName } from '../../../guest/displayName'
+import { usePresenceOnline } from '../../../hooks/usePresenceOnline'
 import {
   avatarUrl,
   themeLinkColor,
@@ -53,6 +54,17 @@ const screenLayoutSx = {
   display: 'grid',
   placeItems: 'center',
   p: 3,
+}
+
+/** Applies disconnect grace so red ring is not instant. */
+function PresenceOnline({
+  online,
+  children,
+}: {
+  online: boolean
+  children: (displayOnline: boolean) => ReactNode
+}) {
+  return children(usePresenceOnline(online))
 }
 
 type RoomLobbyProps = {
@@ -252,10 +264,10 @@ export default function RoomLobby({
               const speech = speechByActor[key]
               const portrait = avatarUrl(isSelf ? avatarDraft || member.avatarImageId : member.avatarImageId)
               const canKick = isAdmin && !isSelf
-              const ready = Boolean(member.online)
               return (
+                <PresenceOnline key={key} online={Boolean(member.online)}>
+                  {(ready) => (
                 <Box
-                  key={key}
                   component="li"
                   sx={{
                     position: 'relative',
@@ -417,6 +429,8 @@ export default function RoomLobby({
                     {tag}
                   </Typography>
                 </Box>
+                  )}
+                </PresenceOnline>
               )
             })}
           </Box>

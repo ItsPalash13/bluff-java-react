@@ -5,6 +5,7 @@ import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
 import WorkspacePremiumIcon from '@mui/icons-material/WorkspacePremium'
 import SpeechBubble from '../../../components/SpeechBubble'
+import { usePresenceOnline } from '../../../hooks/usePresenceOnline'
 import { avatarUrl } from '../../../themes'
 import { initials } from '../../../lib/initials'
 import type { GamePlayer } from '../../../types'
@@ -53,16 +54,16 @@ export default function PlayerSeat({
   const countText = `${countPrefix}${player.cardCount ?? 0}`
   const out = player.status === 'OUT'
   const disconnected = player.status === 'DISCONNECTED'
+  const online = usePresenceOnline(!disconnected)
   const statusLabel = out
     ? 'Out'
-    : disconnected
+    : !online
       ? 'Disconnected'
       : isPendingOut
         ? 'Pending out'
         : isTurn
           ? 'Turn'
           : null
-  const online = !disconnected
   const borderColor = online ? '#3ecf6a' : '#e04545'
   const avatarPx = size === 'large' ? 76 : 56
   const countW = size === 'large' ? 40 : isPhone ? 28 : 32
