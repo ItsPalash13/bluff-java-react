@@ -61,7 +61,7 @@ export function scheduleAssetWarmup() {
       await warmPriorityAssets()
       await new Promise<void>((resolve) => {
         runWhenIdle(() => {
-          void warmSecondaryAssets().then(resolve)
+          void warmSecondaryAssets().then(() => resolve())
         }, 2500)
       })
       console.log('[boot] asset warmup done')
