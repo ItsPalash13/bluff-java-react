@@ -11,6 +11,9 @@
 **/.env.*
 !**/.env.example
 
+# Local scratch todos (not shared)
+/todo/
+
 # OS / IDE
 .DS_Store
 Thumbs.db

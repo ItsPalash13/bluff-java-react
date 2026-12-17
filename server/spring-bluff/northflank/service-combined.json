@@ -43,7 +43,9 @@
     "SERVER_ADDRESS": "0.0.0.0",
     "BLUFF_BIND_ALL": "true",
     "SPRING_DATASOURCE_URL": "jdbc:sqlite:/data/bluff.db",
-    "BLUFF_CORS_ALLOWED_ORIGIN_PATTERNS": "http://localhost:5173,http://127.0.0.1:5173,https://*.vercel.app,https://*"
+    "BLUFF_CORS_ALLOWED_ORIGIN_PATTERNS": "http://localhost:5173,http://127.0.0.1:5173,https://*.vercel.app,https://*",
+    "SERVER_SERVLET_SESSION_COOKIE_SAME_SITE": "none",
+    "SERVER_SERVLET_SESSION_COOKIE_SECURE": "true"
   },
   "healthChecks": [
     {
