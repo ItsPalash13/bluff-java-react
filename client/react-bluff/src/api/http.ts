@@ -1,3 +1,4 @@
+import { isUnavailableStatus, notifyServerUnavailable } from '../boot/serverUnavailable'
 import { apiBaseUrl } from '../config'
 
 export class ApiError extends Error {
@@ -27,12 +28,22 @@ async function readBody(response: Response): Promise<ApiBody> {
 }
 
 export async function api<T = unknown>(path: string, options: RequestInit = {}): Promise<T> {
-  const response = await fetch(`${apiBaseUrl}${path}`, {
-    ...options,
-    credentials: 'include',
-  })
+  let response: Response
+  try {
+    response = await fetch(`${apiBaseUrl}${path}`, {
+      ...options,
+      credentials: 'include',
+    })
+  } catch (err) {
+    // Network down / CORS / connection refused — resume health wait.
+    notifyServerUnavailable()
+    throw err
+  }
   const body = await readBody(response)
   if (!response.ok) {
+    if (isUnavailableStatus(response.status)) {
+      notifyServerUnavailable()
+    }
     throw new ApiError(body?.message || 'Something went wrong', response.status)
   }
   return body as T

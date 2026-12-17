@@ -1,11 +1,10 @@
 import { useEffect, useState } from 'react'
 import { apiBaseUrl } from '../config'
 import { whenBootFinished } from './bootLoader'
+import { onServerUnavailable } from './serverUnavailable'
 
 const POLL_MS = 900
 const LABEL_ROTATE_MS = 4000
-/** Require a few misses before flipping back to the wait screen (avoids blips). */
-const FAIL_STREAK_TO_UNREADY = 2
 
 const LOADING_LABELS = [
   'Shuffling the deck…',
@@ -46,13 +45,14 @@ function pickLabel(pool: string[], tick: number): string {
 
 /**
  * Frontend-owned backend wait: fake progress to 95%, then creep until /api/health is OK.
- * Keeps polling after ready; if health fails again, returns to the wait screen.
+ * Stops after the first 200/OK. Polls again only if an API reports 503/unavailable (or network fail).
  */
 export function useBackendHealth() {
   const [healthOk, setHealthOk] = useState(false)
   const [progress, setProgress] = useState(2)
   const [ready, setReady] = useState(false)
   const [labelTick, setLabelTick] = useState(0)
+  const [waitGeneration, setWaitGeneration] = useState(0)
   const [htmlDone, setHtmlDone] = useState(
     () => Boolean(typeof window !== 'undefined' && window.__bluffBoot?.finished),
   )
@@ -67,40 +67,35 @@ export function useBackendHealth() {
     }
   }, [])
 
+  // Resume wait screen + health poll only when join/create/etc. hit 503 / network down.
   useEffect(() => {
-    if (!htmlDone) return
+    return onServerUnavailable(() => {
+      setReady(false)
+      setHealthOk(false)
+      setProgress((p) => Math.max(p, 95))
+      setWaitGeneration((n) => n + 1)
+    })
+  }, [])
+
+  useEffect(() => {
+    if (!htmlDone || ready) return
 
     let active = true
     let ok = false
-    let failStreak = 0
-    let value = 2
+    // Resume waits jump straight into the “waiting for server” band.
+    let value = waitGeneration > 0 ? 95 : 2
+    setProgress(value)
 
     async function poll() {
-      if (!active) return
-      const nextOk = await fetchHealthOk()
-      if (!active) return
-
-      if (nextOk) {
-        failStreak = 0
-        if (!ok) {
-          ok = true
-          value = 100
-          setProgress(100)
-          setHealthOk(true)
-          setReady(true)
-        }
-      } else {
-        failStreak += 1
-        if (ok && failStreak >= FAIL_STREAK_TO_UNREADY) {
-          ok = false
-          value = Math.max(value, 95)
-          setProgress(value)
-          setHealthOk(false)
-          setReady(false)
-        } else if (!ok) {
-          setHealthOk(false)
-          setReady(false)
-        }
+      if (!active || ok) return
+      if (await fetchHealthOk()) {
+        if (!active) return
+        ok = true
+        setHealthOk(true)
+        value = 100
+        setProgress(100)
+        setReady(true)
+        return
       }
       window.setTimeout(poll, POLL_MS)
     }
@@ -127,7 +122,7 @@ export function useBackendHealth() {
       window.clearInterval(timer)
       window.clearInterval(labelTimer)
     }
-  }, [htmlDone])
+  }, [htmlDone, ready, waitGeneration])
 
   const label = ready
     ? 'Ready'
