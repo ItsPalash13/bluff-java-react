@@ -27,7 +27,7 @@ src/boot/useBackendHealth.ts
 Presence UI
 -----------
 src/hooks/usePresenceOnline.ts
-  - 5000ms (PRESENCE_OFFLINE_GRACE_MS)
+  - 3000ms (PRESENCE_OFFLINE_GRACE_MS)
     Keep green ring / “online” look after disconnect; flip to red only if still offline.
 
 

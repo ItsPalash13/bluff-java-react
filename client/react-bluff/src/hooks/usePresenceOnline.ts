@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 
 /** Keep showing “online” (green) for this long after the server reports offline. */
-export const PRESENCE_OFFLINE_GRACE_MS = 5000
+export const PRESENCE_OFFLINE_GRACE_MS = 3000
 
 /**
  * Display online state with a disconnect grace period.
