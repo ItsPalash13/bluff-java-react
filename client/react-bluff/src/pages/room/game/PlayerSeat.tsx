@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import Avatar from '@mui/material/Avatar'
 import Box from '@mui/material/Box'
 import Stack from '@mui/material/Stack'
@@ -12,7 +12,21 @@ import type { GamePlayer } from '../../../types'
 import { useIsPhoneLayout } from './handFan'
 import type { SeatOffset } from './seatLayout'
 
+type BubbleAlign = 'left' | 'right' | 'center'
+
+/** Visual half of the viewport (works with portrait CSS-rotate). */
+function alignFromViewport(el: HTMLElement | null): BubbleAlign {
+  if (!el) return 'center'
+  const rect = el.getBoundingClientRect()
+  const mid = (rect.left + rect.right) / 2
+  const viewMid = window.innerWidth / 2
+  if (Math.abs(mid - viewMid) < 48) return 'center'
+  return mid < viewMid ? 'left' : 'right'
+}
+
 const DEFAULT_TURN_SECONDS = 30
+/** Self claim dialog: brief toast, then hide (matches chat speech). */
+const SELF_CLAIM_MS = 3000
 
 export type ClaimBubbleInfo = {
   count: number
@@ -119,11 +133,21 @@ export default function PlayerSeat({
   trailing,
 }: PlayerSeatProps) {
   const isPhone = useIsPhoneLayout()
+  const avatarWrapRef = useRef<HTMLDivElement | null>(null)
+  const [bubbleAlign, setBubbleAlign] = useState<BubbleAlign>('center')
+  const [selfClaimVisible, setSelfClaimVisible] = useState(false)
   const label = player.displayName || `${player.actorType}:${player.actorId}`
   const portrait = avatarUrl(player.avatarImageId)
   const playedCount = player.cardCount ?? 0
   const overlayClaim = Boolean(countPrefix) && Boolean(claimRankLabel)
   const centerText = overlayClaim ? claimRankLabel! : `${countPrefix}${playedCount}`
+  const claimKey =
+    claimBubble && claimBubble.count > 0
+      ? `${claimBubble.count}:${claimBubble.rankLabel}:${claimBubble.chipColor ?? ''}`
+      : null
+  // Personal seat: claim toast is ephemeral; opponents keep it while the claim is live.
+  const visibleClaim =
+    claimKey && (!isSelf || selfClaimVisible) ? claimBubble : null
   const out = player.status === 'OUT'
   const disconnected = player.status === 'DISCONNECTED'
   const online = usePresenceOnline(!disconnected)
@@ -158,6 +182,37 @@ export default function PlayerSeat({
   const overlayW = isPhone ? 22 : 26
   const overlayH = isPhone ? 30 : 36
   const showTurnRing = isTurn && turnSecondsLeft != null
+  const showBubble = Boolean(visibleClaim?.count) || Boolean(speech)
+
+  useEffect(() => {
+    if (!isSelf) {
+      setSelfClaimVisible(false)
+      return
+    }
+    if (!claimKey) {
+      setSelfClaimVisible(false)
+      return
+    }
+    setSelfClaimVisible(true)
+    const timer = window.setTimeout(() => setSelfClaimVisible(false), SELF_CLAIM_MS)
+    return () => window.clearTimeout(timer)
+  }, [isSelf, claimKey])
+
+  useLayoutEffect(() => {
+    const el = avatarWrapRef.current
+    if (!el) return
+    const sync = () => setBubbleAlign(alignFromViewport(el))
+    sync()
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(sync) : null
+    ro?.observe(el)
+    window.addEventListener('resize', sync)
+    window.addEventListener('orientationchange', sync)
+    return () => {
+      ro?.disconnect()
+      window.removeEventListener('resize', sync)
+      window.removeEventListener('orientationchange', sync)
+    }
+  }, [offset?.left, offset?.top, showBubble, isPhone])
 
   const countBadge = (
     <Box
@@ -288,33 +343,34 @@ export default function PlayerSeat({
   )
 
   const claimDialog =
-    claimBubble && claimBubble.count > 0 ? (
+    visibleClaim && visibleClaim.count > 0 ? (
       <SpeechBubble
         large={size === 'large'}
         tail={speechSide === 'below' ? 'top' : 'bottom'}
-        maxWidth={size === 'large' ? 260 : 200}
+        tailAlign={bubbleAlign}
+        maxWidth={size === 'large' ? 320 : 280}
       >
-        <Box component="span" sx={{ whiteSpace: 'nowrap' }}>
-          Bluff of {claimBubble.count}
+        <Box component="span">
+          Bluff of {visibleClaim.count}
         </Box>
         <Box
           component="span"
           sx={{
             display: 'inline-grid',
             placeItems: 'center',
-            minWidth: 22,
-            height: 22,
-            px: 0.4,
+            minWidth: 24,
+            height: 24,
+            px: 0.55,
             borderRadius: 0.6,
-            bgcolor: claimBubble.chipColor || CLAIM_CHIP_RED,
+            bgcolor: visibleClaim.chipColor || CLAIM_CHIP_RED,
             color: '#fff',
             fontWeight: 900,
-            fontSize: '0.75rem',
+            fontSize: visibleClaim.rankLabel.length > 1 ? '0.7rem' : '0.8rem',
             lineHeight: 1,
             boxShadow: '0 1px 0 rgb(0 0 0 / 35%)',
           }}
         >
-          {claimBubble.rankLabel}
+          {visibleClaim.rankLabel}
         </Box>
       </SpeechBubble>
     ) : null
@@ -340,6 +396,7 @@ export default function PlayerSeat({
     >
       {overlayCount ? null : countBadge}
       <Box
+        ref={avatarWrapRef}
         className="player-seat__avatar-wrap"
         sx={{
           position: 'relative',
@@ -354,13 +411,17 @@ export default function PlayerSeat({
           <Box
             sx={{
               position: 'absolute',
-              left: '50%',
               zIndex: 12,
               width: 'max-content',
-              maxWidth: size === 'large' ? 280 : 220,
-              transform: 'translateX(-50%)',
+              maxWidth: size === 'large' ? 320 : 280,
+              overflow: 'visible',
               display: 'flex',
-              justifyContent: 'center',
+              // Pin the tail side to the avatar center; body opens inward.
+              ...(bubbleAlign === 'left'
+                ? { left: '50%', transform: 'translateX(-24px)', justifyContent: 'flex-start' }
+                : bubbleAlign === 'right'
+                  ? { right: '50%', transform: 'translateX(24px)', justifyContent: 'flex-end' }
+                  : { left: '50%', transform: 'translateX(-50%)', justifyContent: 'center' }),
               ...(speechSide === 'below'
                 ? { top: 'calc(100% + 10px)' }
                 : { bottom: '100%', mb: 0.25 }),
@@ -372,13 +433,16 @@ export default function PlayerSeat({
           <Box
             sx={{
               position: 'absolute',
-              left: '50%',
               zIndex: 12,
               width: 'max-content',
-              maxWidth: size === 'large' ? 280 : 220,
-              transform: 'translateX(-50%)',
+              maxWidth: size === 'large' ? 320 : 280,
+              overflow: 'visible',
               display: 'flex',
-              justifyContent: 'center',
+              ...(bubbleAlign === 'left'
+                ? { left: '50%', transform: 'translateX(-24px)', justifyContent: 'flex-start' }
+                : bubbleAlign === 'right'
+                  ? { right: '50%', transform: 'translateX(24px)', justifyContent: 'flex-end' }
+                  : { left: '50%', transform: 'translateX(-50%)', justifyContent: 'center' }),
               ...(speechSide === 'below'
                 ? { top: 'calc(100% + 10px)' }
                 : { bottom: '100%', mb: 0.25 }),
@@ -388,6 +452,7 @@ export default function PlayerSeat({
               text={speech}
               large={size === 'large'}
               tail={speechSide === 'below' ? 'top' : 'bottom'}
+              tailAlign={bubbleAlign}
             />
           </Box>
         ) : null}
@@ -450,13 +515,14 @@ export default function PlayerSeat({
             // Above the yellow pie fill so the name stays readable.
             zIndex: 6,
             transform: 'translateX(-50%)',
-            px: size === 'large' ? 0.85 : 0.55,
-            py: 0.15,
-            minWidth: size === 'large' ? 40 : 28,
-            maxWidth: size === 'large' ? 72 : isPhone ? 48 : 56,
+            px: size === 'large' ? 0.9 : 0.65,
+            py: 0.2,
+            minWidth: size === 'large' ? 48 : 36,
+            // Wide enough for names like "Dimitri" / "Sofia" without ellipsis.
+            maxWidth: size === 'large' ? 120 : isPhone ? 96 : 108,
             borderRadius: 0.6,
             bgcolor: 'var(--gt-name-plate)',
-            fontSize: size === 'large' ? '0.72rem' : isPhone ? '0.55rem' : '0.6rem',
+            fontSize: size === 'large' ? '0.78rem' : isPhone ? '0.62rem' : '0.68rem',
             fontWeight: 700,
             textAlign: 'center',
             boxShadow: '0 2px 0 rgb(0 0 0 / 35%)',

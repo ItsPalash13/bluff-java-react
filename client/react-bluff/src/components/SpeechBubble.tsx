@@ -7,20 +7,41 @@ type SpeechBubbleProps = {
   large?: boolean
   /** Max width in px, or a CSS length */
   maxWidth?: number | string
-  /** Tail points toward the speaker */
+  /** Tail points toward the speaker (vertical) */
   tail?: 'bottom' | 'top'
+  /**
+   * Where the tail sits on the bubble horizontally.
+   * `left` → body opens right; `right` → body opens left; `center` → classic.
+   */
+  tailAlign?: 'left' | 'right' | 'center'
 }
 
-/** Rounded chat bubble with a centered directional tail. */
+/** Rounded chat bubble with a directional tail. */
 export default function SpeechBubble({
   text,
   children,
   large = false,
   maxWidth,
   tail = 'bottom',
+  tailAlign = 'center',
 }: SpeechBubbleProps) {
   const widthCap = maxWidth ?? (large ? 280 : 220)
   const towardBottom = tail === 'bottom'
+
+  const horiz =
+    tailAlign === 'left'
+      ? { left: 22, right: 'auto' as const, transform: 'none' }
+      : tailAlign === 'right'
+        ? { left: 'auto' as const, right: 22, transform: 'none' }
+        : { left: '50%', right: 'auto' as const, transform: 'translateX(-50%)' }
+
+  const horizInner =
+    tailAlign === 'left'
+      ? { left: 24, right: 'auto' as const, transform: 'none' }
+      : tailAlign === 'right'
+        ? { left: 'auto' as const, right: 24, transform: 'none' }
+        : { left: '50%', right: 'auto' as const, transform: 'translateX(-50%)' }
+
   return (
     <Box
       role="status"
@@ -42,19 +63,20 @@ export default function SpeechBubble({
         lineHeight: 1.3,
         textAlign: 'center',
         pointerEvents: 'none',
-        whiteSpace: 'normal',
-        wordBreak: 'break-word',
-        display: 'flex',
+        whiteSpace: 'nowrap',
+        overflow: 'visible',
+        display: 'inline-flex',
         alignItems: 'center',
         justifyContent: 'center',
         gap: 0.75,
         '&::after': {
           content: '""',
           position: 'absolute',
-          left: '50%',
           width: 0,
           height: 0,
-          transform: 'translateX(-50%)',
+          left: horiz.left,
+          right: horiz.right,
+          transform: horiz.transform,
           ...(towardBottom
             ? {
                 bottom: -11,
@@ -72,11 +94,12 @@ export default function SpeechBubble({
         '&::before': {
           content: '""',
           position: 'absolute',
-          left: '50%',
           zIndex: 1,
           width: 0,
           height: 0,
-          transform: 'translateX(-50%)',
+          left: horizInner.left,
+          right: horizInner.right,
+          transform: horizInner.transform,
           ...(towardBottom
             ? {
                 bottom: -7,
