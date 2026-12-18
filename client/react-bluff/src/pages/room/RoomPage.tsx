@@ -5,6 +5,7 @@ import * as roomsApi from '../../api/rooms'
 import { isHtmlBootPending, isHtmlBootVisible } from '../../boot/bootLoader'
 import BootWaitingScreen from '../../boot/BootWaitingScreen'
 import { useServerHealth } from '../../boot/ServerHealthProvider'
+import ButtonLoader from '../../components/ButtonLoader'
 import { themeLinkColor, themeSurfaceSx, useGameTheme } from '../../themes'
 import RoomRealtimeProvider from '../../ws/RoomRealtimeProvider'
 import RoomJoinGate from './components/RoomJoinGate'
@@ -90,6 +91,7 @@ function RoomPageContent({ screenSx }: { screenSx: Record<string, unknown> }) {
         >
           Lobby
         </Link>
+        <ButtonLoader size={28} />
       </Box>
     )
   }

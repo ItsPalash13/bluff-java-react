@@ -18,6 +18,7 @@ import { isHtmlBootPending, isHtmlBootVisible } from '../../boot/bootLoader'
 import BootWaitingScreen from '../../boot/BootWaitingScreen'
 import { useServerHealth } from '../../boot/ServerHealthProvider'
 import AvatarPicker from '../../components/AvatarPicker'
+import ButtonLoader from '../../components/ButtonLoader'
 import GuestIdentityForm from '../../components/GuestIdentityForm'
 import { allowsAnonymous, requiresLogin } from '../../config'
 import {
@@ -168,8 +169,8 @@ export default function HomePage() {
             nameAutoFocus
           />
           {error ? <Alert severity="error">{error}</Alert> : null}
-          <Button type="submit" variant="contained" disabled={pending}>
-            {pending ? 'Creating…' : 'Create room'}
+          <Button type="submit" variant="contained" disabled={pending} aria-busy={pending}>
+            {pending ? <ButtonLoader /> : 'Create room'}
           </Button>
         </Paper>
       </Box>
@@ -191,8 +192,14 @@ export default function HomePage() {
               Signed in as {user.name} ({user.email})
             </Typography>
           </Box>
-          <Button variant="contained" color="secondary" onClick={onLogout} disabled={pending}>
-            {pending ? 'Logging out…' : 'Log out'}
+          <Button
+            variant="contained"
+            color="secondary"
+            onClick={onLogout}
+            disabled={pending}
+            aria-busy={pending}
+          >
+            {pending ? <ButtonLoader /> : 'Log out'}
           </Button>
         </Stack>
 
@@ -209,8 +216,8 @@ export default function HomePage() {
           <Typography variant="h6" component="h2" sx={{ m: 0, fontSize: '1.05rem' }}>
             Create room
           </Typography>
-          <Button variant="contained" onClick={onCreate} disabled={pending}>
-            {pending ? 'Creating…' : 'Create room'}
+          <Button variant="contained" onClick={onCreate} disabled={pending} aria-busy={pending}>
+            {pending ? <ButtonLoader /> : 'Create room'}
           </Button>
         </Box>
 
@@ -228,17 +235,23 @@ export default function HomePage() {
             required
           />
           <Stack direction="row" spacing={1.25} useFlexGap sx={{ flexWrap: 'wrap' }}>
-            <Button type="submit" variant="contained" disabled={pending || !joinCode.trim()}>
-              Join as player
+            <Button
+              type="submit"
+              variant="contained"
+              disabled={pending || !joinCode.trim()}
+              aria-busy={pending}
+            >
+              {pending ? <ButtonLoader /> : 'Join as player'}
             </Button>
             <Button
               type="button"
               variant="contained"
               color="secondary"
               disabled={pending || !joinCode.trim()}
+              aria-busy={pending}
               onClick={(event) => onJoin(event, true)}
             >
-              Join as spectator
+              {pending ? <ButtonLoader /> : 'Join as spectator'}
             </Button>
           </Stack>
         </Box>
@@ -253,11 +266,17 @@ export default function HomePage() {
               color="secondary"
               onClick={refreshRooms}
               disabled={loadingRooms}
+              aria-busy={loadingRooms}
             >
-              Refresh
+              {loadingRooms ? <ButtonLoader size={16} /> : 'Refresh'}
             </Button>
           </Stack>
-          {loadingRooms ? <Typography color="text.secondary">Loading rooms…</Typography> : null}
+          {loadingRooms ? (
+            <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center' }}>
+              <ButtonLoader size={16} />
+              <Typography color="text.secondary">Loading rooms</Typography>
+            </Stack>
+          ) : null}
           {!loadingRooms && rooms.length === 0 ? (
             <Typography color="text.secondary">No rooms yet. Create one above.</Typography>
           ) : null}

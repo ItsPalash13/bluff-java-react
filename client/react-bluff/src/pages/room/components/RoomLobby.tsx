@@ -17,6 +17,7 @@ import Typography from '@mui/material/Typography'
 import CloseIcon from '@mui/icons-material/Close'
 import ContentCopyIcon from '@mui/icons-material/ContentCopy'
 import EditIcon from '@mui/icons-material/Edit'
+import ButtonLoader from '../../../components/ButtonLoader'
 import GuestIdentityForm from '../../../components/GuestIdentityForm'
 import SpeechBubble from '../../../components/SpeechBubble'
 import ToastStack, { type Toast } from '../../../components/ToastStack'
@@ -452,13 +453,14 @@ export default function RoomLobby({
                   type="button"
                   variant="contained"
                   disabled={pending}
+                  aria-busy={pending}
                   onClick={async () => {
                     if (await onUpdateProfile(nameDraft, avatarDraft)) {
                       setEditingLook(false)
                     }
                   }}
                 >
-                  {pending ? 'Saving…' : 'Save'}
+                  {pending ? <ButtonLoader /> : 'Save'}
                 </Button>
                 <Button
                   type="button"
@@ -525,10 +527,11 @@ export default function RoomLobby({
                     type="button"
                     variant="contained"
                     disabled={pending || !canStart || handSizes.length === 0}
+                    aria-busy={pending}
                     onClick={() => onStartGame(cardsPerPlayer)}
                     fullWidth
                   >
-                    {pending ? 'Dealing…' : podiumGame ? 'Start new game' : 'Start game'}
+                    {pending ? <ButtonLoader /> : podiumGame ? 'Start new game' : 'Start game'}
                   </Button>
                 </span>
               </Tooltip>

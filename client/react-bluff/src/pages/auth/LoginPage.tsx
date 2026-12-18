@@ -10,6 +10,7 @@ import {
   Typography,
 } from '@mui/material'
 import { useAuth } from '../../auth/useAuth'
+import ButtonLoader from '../../components/ButtonLoader'
 import { themePanelSx, themeSurfaceSx, useGameTheme } from '../../themes'
 import { errorMessage } from '../../lib/errorMessage'
 
@@ -72,8 +73,13 @@ export default function LoginPage() {
           required
         />
         {error ? <Alert severity="error">{error}</Alert> : null}
-        <Button type="submit" variant="contained" disabled={pending || !ready}>
-          {pending ? 'Signing in…' : 'Log in'}
+        <Button
+          type="submit"
+          variant="contained"
+          disabled={pending || !ready}
+          aria-busy={pending}
+        >
+          {pending ? <ButtonLoader /> : 'Log in'}
         </Button>
         <Typography variant="body2">
           New here?{' '}

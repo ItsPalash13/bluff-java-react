@@ -12,6 +12,7 @@ import Typography from '@mui/material/Typography'
 import type { Actor, Game, PlayingCard } from '../../../types'
 import { getGameTheme, useGameTheme, type GameThemeId } from '../../../themes'
 import { actorKey } from '../../../lib/actorKey'
+import ButtonLoader from '../../../components/ButtonLoader'
 import FullscreenToggle from '../../../components/FullscreenToggle'
 import MusicToggle from '../../../components/MusicToggle'
 import { playPutCards } from '../../../sounds/sfx'
@@ -566,7 +567,7 @@ export default function GameTable({
                             lineHeight: 1.2,
                           }}
                         >
-                          {pending ? '…' : 'Bluff'}
+                          {pending ? <ButtonLoader size={14} /> : 'Bluff'}
                         </Button>
                       ) : (
                         <Button
@@ -586,7 +587,13 @@ export default function GameTable({
                             lineHeight: 1.2,
                           }}
                         >
-                          {pending ? '…' : selected.length ? `Play ${selected.length}` : 'Play'}
+                          {pending ? (
+                            <ButtonLoader size={14} />
+                          ) : selected.length ? (
+                            `Play ${selected.length}`
+                          ) : (
+                            'Play'
+                          )}
                         </Button>
                       )
                     ) : null}

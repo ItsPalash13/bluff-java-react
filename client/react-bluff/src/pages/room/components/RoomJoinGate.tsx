@@ -7,6 +7,7 @@ import Link from '@mui/material/Link'
 import Paper from '@mui/material/Paper'
 import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
+import ButtonLoader from '../../../components/ButtonLoader'
 import GuestIdentityForm from '../../../components/GuestIdentityForm'
 import { themeLinkColor, themePanelSx, themeSurfaceSx, useGameTheme } from '../../../themes'
 
@@ -95,17 +96,18 @@ export default function RoomJoinGate({
         {error ? <Alert severity="error">{error}</Alert> : null}
 
         <Stack direction="row" spacing={1.25} useFlexGap sx={{ flexWrap: 'wrap' }}>
-          <Button type="submit" variant="contained" disabled={joinDisabled}>
-            {pending ? 'Joining…' : 'Join as player'}
+          <Button type="submit" variant="contained" disabled={joinDisabled} aria-busy={pending}>
+            {pending ? <ButtonLoader /> : 'Join as player'}
           </Button>
           <Button
             type="button"
             variant="contained"
             color="secondary"
             disabled={joinDisabled}
+            aria-busy={pending}
             onClick={(event) => onJoin(event, true)}
           >
-            Join as spectator
+            {pending ? <ButtonLoader /> : 'Join as spectator'}
           </Button>
         </Stack>
       </Paper>

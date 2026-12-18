@@ -8,6 +8,7 @@ import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import CloseIcon from '@mui/icons-material/Close'
 import SendIcon from '@mui/icons-material/Send'
+import ButtonLoader from '../../../components/ButtonLoader'
 import ChatBubbleIcon from '../../../components/ChatBubbleIcon'
 import ThemePicker from '../../../components/ThemePicker'
 import UtilityMenu from '../../../components/UtilityMenu'
@@ -84,7 +85,7 @@ export default function RoomChatCompose({
         slotProps={{ htmlInput: { maxLength: 200 } }}
       />
       <Button type="submit" variant="contained" disabled={sending || !draft.trim()} aria-label="Send">
-        {sending ? '…' : <SendIcon fontSize="small" />}
+        {sending ? <ButtonLoader size={16} /> : <SendIcon fontSize="small" />}
       </Button>
       {composeError ? (
         <Typography variant="caption" color="error" sx={{ gridColumn: '1 / -1' }}>
