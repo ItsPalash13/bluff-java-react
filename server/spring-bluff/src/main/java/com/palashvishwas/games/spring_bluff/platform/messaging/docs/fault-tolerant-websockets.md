@@ -149,7 +149,7 @@ After an unexpected WebSocket close, with `reconnectDelay: 0`, `@stomp/stompjs` 
 `client.active === true`. Calling `activate()` again is a **no-op** (“Already active”).
 The UI stayed on **reconnecting** forever even though the drop itself was normal.
 
-### Solution (`roomSocket.js`)
+### Solution (`roomSocket.ts`)
 
 1. Built-in stomp reconnect stays **off** (`reconnectDelay: 0`) so it cannot race our path.
 2. On `onWebSocketClose` → schedule reconnect with exponential backoff (+ jitter), capped
@@ -157,6 +157,10 @@ The UI stayed on **reconnecting** forever even though the drop itself was normal
 3. Reconnect must **`deactivate({ force: true })` then `activate()`** — never `activate()`
    alone while still “active.”
 4. On success → re-`SUBSCRIBE` `/topic/rooms/{code}` and HTTP resync as before.
+5. On `visibilitychange` → visible: if not connected, or tab hidden ≥
+   `VISIBILITY_FORCE_RECONNECT_MS` (20s), force the same deactivate→activate path
+   (mobile freeze often skips `onWebSocketClose`). Short hide while still connected
+   only re-runs `onSubscribed` (HTTP room sync).
 
 ```text
 WebSocket close

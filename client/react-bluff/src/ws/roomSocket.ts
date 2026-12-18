@@ -8,6 +8,12 @@ export const MAX_ROOM_RECONNECTS_IN_WINDOW = 3
 export const RECONNECT_WINDOW_MS = 5000
 /** Absolute ceiling across a long outage (resets only when the socket is closed). */
 export const MAX_ROOM_RECONNECT_ATTEMPTS = 10
+/**
+ * After the tab was hidden at least this long, force reconnect on wake even if
+ * STOMP still reports connected (mobile freeze / zombie socket).
+ * Under Spring's ~30s heartbeat silence so we recover inside room grace.
+ */
+export const VISIBILITY_FORCE_RECONNECT_MS = 20_000
 
 export type RoomSocketHandle = {
   sendFeed: (text: string) => void
@@ -93,6 +99,8 @@ export function subscribeToRoom(
   let reconnecting = false
   let fatalReported = false
   let reconnectStarts: number[] = []
+  /** When the document last became hidden; used for wake-up zombie detection. */
+  let hiddenAt: number | null = null
 
   const client = new Client({
     brokerURL: wsUrl,
@@ -168,6 +176,9 @@ export function subscribeToRoom(
 
   function shutDownSocket() {
     clearTimer()
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+    }
     try {
       subscription?.unsubscribe()
     } catch {
@@ -249,6 +260,42 @@ export function subscribeToRoom(
     }
   }
 
+  /**
+   * Mobile tabs often freeze without firing WebSocket close. On wake: force a
+   * reconnect if the socket looks dead or the tab was hidden long enough to be
+   * a zombie; otherwise HTTP-resync via onSubscribed.
+   */
+  function onVisibilityChange() {
+    if (typeof document === 'undefined') {
+      return
+    }
+    if (document.visibilityState === 'hidden') {
+      hiddenAt = Date.now()
+      return
+    }
+    if (document.visibilityState !== 'visible' || closed || fatalReported) {
+      return
+    }
+    const awayMs = hiddenAt != null ? Date.now() - hiddenAt : 0
+    hiddenAt = null
+    const doubtful = !client.connected || awayMs >= VISIBILITY_FORCE_RECONNECT_MS
+    if (doubtful) {
+      console.debug('[stomp] visibility resume — reconnect', {
+        connected: client.connected,
+        awayMs,
+      })
+      clearTimer()
+      attempt = 0
+      void reconnect()
+      return
+    }
+    onSubscribed?.()
+  }
+
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', onVisibilityChange)
+  }
+
   client.activate()
 
   return {
@@ -265,6 +312,9 @@ export function subscribeToRoom(
     close() {
       closed = true
       clearTimer()
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', onVisibilityChange)
+      }
       try {
         subscription?.unsubscribe()
       } catch {
