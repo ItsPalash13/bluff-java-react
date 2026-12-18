@@ -10,7 +10,7 @@ import ChallengeResultPopup, {
   type ChallengeResultInfo,
 } from './game/ChallengeResultPopup'
 import GameTable from './game/GameTable'
-import RoomChatCompose from './components/RoomChatCompose'
+// import RoomChatCompose from './components/RoomChatCompose'
 import RoomLobby from './components/RoomLobby'
 
 export type SpeechBubbleState = {
@@ -65,8 +65,9 @@ export default function RoomSession({
   onPlayCards,
   onPassTurn,
   onChallenge,
-  onSpeechSent,
+  onSpeechSent: _onSpeechSent,
 }: RoomSessionProps) {
+  void _onSpeechSent
   const { fatal: socketFatal } = useRoomRealtime()
   const speechByActor = Object.fromEntries(
     speechBubbles.map((bubble) => [bubble.actorKey, bubble.text]),
@@ -78,7 +79,6 @@ export default function RoomSession({
     : null
   const isSpectator = myMembership?.role === 'SPECTATOR'
   const gameOver = game?.status === 'FINISHED' || game?.status === 'ABORTED'
-  const [composeOpen, setComposeOpen] = useState(false)
   const [podiumOpen, setPodiumOpen] = useState(false)
   const [podiumGame, setPodiumGame] = useState<Game | null>(null)
   const sawLiveGameRef = useRef(false)
@@ -171,12 +171,14 @@ export default function RoomSession({
             }
           />
           <ChallengeResultPopup result={challengeResult} onDone={onClearChallengeResult} />
+          {/* Chat compose disabled for now — claim bubbles cover this space.
           <RoomChatCompose
             variant="game"
             onSpeechSent={onSpeechSent}
             onComposeOpenChange={setComposeOpen}
           />
-          <ToastStack toasts={toasts} inGame composeOpen={composeOpen} />
+          */}
+          <ToastStack toasts={toasts} inGame composeOpen={false} />
         </Box>
       </Box>
     )
@@ -200,7 +202,7 @@ export default function RoomSession({
       onRemoveMember={onRemoveMember}
       onUpdateProfile={onUpdateProfile}
       onStartGame={onStartGame}
-      onSpeechSent={onSpeechSent}
+      // onSpeechSent={_onSpeechSent}
     />
   )
 }

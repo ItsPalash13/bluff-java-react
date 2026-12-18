@@ -7,10 +7,8 @@ import {
 } from 'react'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
-import Chip from '@mui/material/Chip'
 import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
-import AccessTimeOutlinedIcon from '@mui/icons-material/AccessTimeOutlined'
 import type { Actor, Game, PlayingCard } from '../../../types'
 import { getGameTheme, useGameTheme, type GameThemeId } from '../../../themes'
 import { actorKey } from '../../../lib/actorKey'
@@ -25,8 +23,11 @@ import {
   handFanStyle,
   useHandFanMetrics,
 } from './handFan'
-import PlayerSeat from './PlayerSeat'
+import PlayerSeat, { claimRankChipColor, type ClaimBubbleInfo } from './PlayerSeat'
 import { opponentSeatOffsets } from './seatLayout'
+
+/** Matches server GameSettings.DEFAULT_TURN_TIMEOUT. */
+const TURN_SECONDS_TOTAL = 30
 
 const RANKS = [
   'ACE',
@@ -86,16 +87,26 @@ function useActionCountdown(
   const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null)
 
   useEffect(() => {
+    let raf = 0
+    let active = true
+
+    const stop = () => {
+      active = false
+      if (raf) window.cancelAnimationFrame(raf)
+    }
+
     if (remainingActionSeconds != null && !Number.isNaN(remainingActionSeconds)) {
       const initial = Math.max(0, remainingActionSeconds)
       const startedAt = performance.now()
       const tick = () => {
+        if (!active) return
         const elapsed = (performance.now() - startedAt) / 1000
-        setRemainingSeconds(Math.max(0, Math.ceil(initial - elapsed)))
+        // Fractional seconds so the pie animates smoothly (not 1s jumps).
+        setRemainingSeconds(Math.max(0, initial - elapsed))
+        raf = window.requestAnimationFrame(tick)
       }
       tick()
-      const id = window.setInterval(tick, 250)
-      return () => window.clearInterval(id)
+      return stop
     }
 
     if (!actionDeadlineAt) {
@@ -108,11 +119,12 @@ function useActionCountdown(
       return undefined
     }
     const tick = () => {
-      setRemainingSeconds(Math.max(0, Math.ceil((deadlineMs - Date.now()) / 1000)))
+      if (!active) return
+      setRemainingSeconds(Math.max(0, (deadlineMs - Date.now()) / 1000))
+      raf = window.requestAnimationFrame(tick)
     }
     tick()
-    const id = window.setInterval(tick, 250)
-    return () => window.clearInterval(id)
+    return stop
   }, [remainingActionSeconds, actionDeadlineAt, resetKey])
 
   return remainingSeconds
@@ -187,16 +199,6 @@ export default function GameTable({
     (player) => myKey == null || actorKey(player.actorType, player.actorId) !== myKey,
   )
   const seatOffsets = opponentSeatOffsets(opponents.length)
-  const lastPlayPlayer =
-    lastPlayKey != null
-      ? players.find((player) => actorKey(player.actorType, player.actorId) === lastPlayKey)
-      : null
-  const lastPlayLabel =
-    lastPlayPlayer?.displayName ||
-    (game.lastPlayActor
-      ? `${game.lastPlayActor.actorType}:${game.lastPlayActor.actorId}`
-      : '')
-
   const [selected, setSelected] = useState<number[]>([])
   const [declaredRank, setDeclaredRank] = useState<string | null>(game.declaredRank || null)
   const [declareOpen, setDeclareOpen] = useState(false)
@@ -296,96 +298,111 @@ export default function GameTable({
     '--gt-bg': theme.gameBackgroundUrl ? `url(${theme.gameBackgroundUrl})` : 'none',
   } as CSSProperties
 
-  const panelChipSx = {
-    bgcolor: 'var(--gt-panel)',
-    color: 'var(--gt-text)',
-    border: '1px solid var(--gt-panel-border)',
-    fontWeight: 800,
-    boxShadow: '0 4px 12px rgb(0 0 0 / 35%)',
-  }
+  const claimRankLabel = game.declaredRank ? formatRank(game.declaredRank) : null
+  const showClaim =
+    !isNewRound &&
+    Boolean(claimRankLabel) &&
+    lastPlayKey != null &&
+    (game.lastPlayCardCount ?? 0) > 0
+  const claimChipColor = showClaim
+    ? claimRankChipColor(
+        `${game.revision}:${game.declaredRank}:${game.lastPlayCardCount}:${lastPlayKey}`,
+      )
+    : '#c62828'
+  const claimBubble: ClaimBubbleInfo | null = showClaim
+    ? {
+        count: game.lastPlayCardCount ?? 0,
+        rankLabel: claimRankLabel!,
+        chipColor: claimChipColor,
+      }
+    : null
 
   return (
     <Box className="game-table" style={cssVars} data-theme={theme.id}>
       {header ? <Box className="game-table__header">{header}</Box> : null}
       <Box className="game-table__top-right">
-        {remainingSeconds != null ? (
-          <Chip
-            className={
-              remainingSeconds <= 5
-                ? 'game-table__timer game-table__timer--urgent'
-                : 'game-table__timer'
-            }
-            icon={<AccessTimeOutlinedIcon />}
-            label={`${remainingSeconds}s`}
-            aria-live="polite"
-            sx={{
-              ...panelChipSx,
-              position: 'relative',
-              top: 'auto',
-              right: 'auto',
-              zIndex: 'auto',
-              '& .MuiChip-icon': {
-                color: remainingSeconds <= 5 ? '#ffd0d0' : 'var(--gt-text)',
-              },
-              ...(remainingSeconds <= 5
-                ? { borderColor: '#e07070', color: '#ffd0d0' }
-                : null),
-            }}
-          />
-        ) : null}
         <MusicToggle size="small" />
         <FullscreenToggle size="small" />
       </Box>
 
       <Box className="game-table__center">
-        {lastPlayPlayer || game.lastPlayActor ? (
-          <Box className="game-table__last-play">
-            <PlayerSeat
-              player={
-                lastPlayPlayer
-                  ? { ...lastPlayPlayer, cardCount: game.lastPlayCardCount ?? 0 }
-                  : {
-                      actorType: game.lastPlayActor!.actorType,
-                      actorId: game.lastPlayActor!.actorId,
-                      displayName: lastPlayLabel,
-                      cardCount: game.lastPlayCardCount ?? 0,
-                      status: 'ACTIVE',
-                    }
-              }
-              countPrefix="+"
-              cardBackUrl={theme.cardBackUrls[0]}
-              className="player-seat--docked"
-            />
+        {showClaim ? (
+          <Box
+            className="game-table__last-play"
+            aria-label={`Current claim ${claimRankLabel}, ${claimBubble!.count} cards`}
+          >
+            <Box
+              sx={{
+                position: 'relative',
+                width: phoneLayout ? 40 : 48,
+                height: phoneLayout ? 40 : 48,
+                flexShrink: 0,
+                borderRadius: '50%',
+                bgcolor: claimChipColor,
+                border: '3px solid #f6efe4',
+                boxShadow: '0 4px 10px rgb(0 0 0 / 45%)',
+                display: 'grid',
+                placeItems: 'center',
+              }}
+            >
+              <Typography
+                component="span"
+                sx={{
+                  fontWeight: 900,
+                  fontSize: phoneLayout ? '0.95rem' : '1.15rem',
+                  lineHeight: 1,
+                  color: '#f6efe4',
+                  textShadow: '0 1px 0 rgb(0 0 0 / 70%)',
+                }}
+              >
+                {claimRankLabel}
+              </Typography>
+              <Box
+                sx={{
+                  position: 'absolute',
+                  top: -4,
+                  right: -6,
+                  minWidth: 20,
+                  height: 18,
+                  px: 0.4,
+                  borderRadius: 999,
+                  bgcolor: '#1a1210',
+                  border: '1.5px solid #f6efe4',
+                  display: 'grid',
+                  placeItems: 'center',
+                  boxShadow: '0 2px 4px rgb(0 0 0 / 45%)',
+                }}
+              >
+                <Typography
+                  component="span"
+                  sx={{ fontSize: '0.6rem', fontWeight: 900, lineHeight: 1, color: '#f6efe4' }}
+                >
+                  +{claimBubble!.count}
+                </Typography>
+              </Box>
+            </Box>
           </Box>
         ) : null}
         <CardPile count={game.pileCardCount ?? 0} theme={theme} />
-        {game.declaredRank ? (
-          <Box
-            className="game-table__claim"
-            aria-label={`Current claim ${formatRank(game.declaredRank)}${
-              lastPlayLabel ? ` by ${lastPlayLabel}` : ''
-            }`}
-          >
-            <Typography className="game-table__claim-rank" component="span">
-              {formatRank(game.declaredRank)}
-            </Typography>
-          </Box>
-        ) : null}
       </Box>
 
       <Box className="game-table__stage" aria-label="Game table">
         <Box className="game-table__arena">
           {opponents.map((player, index) => {
             const key = actorKey(player.actorType, player.actorId)
+            const isTurnSeat = currentKey === key
             return (
               <PlayerSeat
                 key={key}
                 player={player}
                 offset={seatOffsets[index]}
-                isTurn={currentKey === key}
+                isTurn={isTurnSeat}
                 isLead={leadKey === key}
                 isPendingOut={pendingEmptyKey === key}
                 cardBackUrl={theme.cardBackUrls[0]}
+                claimBubble={lastPlayKey === key ? claimBubble : null}
+                turnSecondsLeft={isTurnSeat ? remainingSeconds : null}
+                turnSecondsTotal={TURN_SECONDS_TOTAL}
                 speech={speechByActor?.[key] || null}
                 speechSide="below"
               />
@@ -614,19 +631,11 @@ export default function GameTable({
             size={phoneLayout ? 'normal' : 'large'}
             className="player-seat--docked"
             cardBackUrl={theme.cardBackUrls[0]}
+            claimBubble={myKey != null && lastPlayKey === myKey ? claimBubble : null}
+            turnSecondsLeft={myKey === currentKey ? remainingSeconds : null}
+            turnSecondsTotal={TURN_SECONDS_TOTAL}
             speech={myKey ? speechByActor?.[myKey] || null : null}
-            trailing={
-              isSpectator
-                ? null
-                : game.declaredRank && !isNewRound ? (
-                    <Typography
-                      variant="caption"
-                      sx={{ color: 'var(--gt-muted)', fontWeight: 700, whiteSpace: 'nowrap' }}
-                    >
-                      Claiming {formatRank(game.declaredRank)}
-                    </Typography>
-                  ) : null
-            }
+            speechSide="above"
           />
         </Box>
       ) : null}

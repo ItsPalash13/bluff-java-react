@@ -5,7 +5,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
-import com.palashvishwas.games.spring_bluff.cards.domain.model.Rank;
 import com.palashvishwas.games.spring_bluff.feed.application.command.PostSystemFeedItemCommand;
 import com.palashvishwas.games.spring_bluff.feed.application.port.in.PostSystemFeedItemUseCase;
 import com.palashvishwas.games.spring_bluff.game.application.result.GameRealtimeEvent;
@@ -19,8 +18,8 @@ import com.palashvishwas.games.spring_bluff.room.application.result.RoomRealtime
 
 /**
  * Turns selected room / game broadcasts into {@code FEED_SYSTEM_ITEM} lines on the feed.
- * Game actions (bluff / play / pass / open) are attributed to the acting player so clients
- * can show seat speech bubbles. Failures are logged and swallowed so game flows never roll back.
+ * Card plays are omitted (client shows a persistent claim bubble from game state).
+ * Failures are logged and swallowed so game flows never roll back.
  */
 @Component
 public class FeedSystemNoticeListener {
@@ -78,7 +77,8 @@ public class FeedSystemNoticeListener {
 	private static ActionNotice gameNotice(GameRealtimeEvent event) {
 		return switch (event.type()) {
 			case GameRealtimeEvent.GAME_STARTED -> ActionNotice.of(null, null, withLead(event, "Game started"));
-			case GameRealtimeEvent.GAME_CARDS_PLAYED -> cardsPlayedNotice(event);
+			// Card plays are shown on seats from game state (claim bubble), not feed.
+			case GameRealtimeEvent.GAME_CARDS_PLAYED -> null;
 			case GameRealtimeEvent.GAME_PASSED -> ActionNotice.of(
 					event.subject(),
 					playerLabel(event.game(), event.subject()),
@@ -138,43 +138,6 @@ public class FeedSystemNoticeListener {
 			return "Pass (timeout)";
 		}
 		return "Turn timed out";
-	}
-
-	private static ActionNotice cardsPlayedNotice(GameRealtimeEvent event) {
-		GameSnapshot game = event.game();
-		int count = game != null ? game.lastPlayCardCount() : 0;
-		String cards = count == 1 ? "1 card" : count + " cards";
-		Actor who = event.subject();
-		String name = playerLabel(game, who);
-		boolean declared = "DECLARE".equals(event.reason());
-		String text;
-		if (declared && game != null && game.declaredRank() != null) {
-			text = "Bluff: " + cards + " as " + formatRank(game.declaredRank());
-		} else {
-			text = "Bluff: " + cards;
-		}
-		return ActionNotice.of(who, name, text);
-	}
-
-	private static String formatRank(Rank rank) {
-		if (rank == null) {
-			return "?";
-		}
-		return switch (rank) {
-			case ACE -> "Ace";
-			case JACK -> "Jack";
-			case QUEEN -> "Queen";
-			case KING -> "King";
-			case TWO -> "2";
-			case THREE -> "3";
-			case FOUR -> "4";
-			case FIVE -> "5";
-			case SIX -> "6";
-			case SEVEN -> "7";
-			case EIGHT -> "8";
-			case NINE -> "9";
-			case TEN -> "10";
-		};
 	}
 
 	private static String playerLabel(GameSnapshot game, Actor actor) {

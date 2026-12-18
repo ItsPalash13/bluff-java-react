@@ -1,7 +1,9 @@
+import type { ReactNode } from 'react'
 import Box from '@mui/material/Box'
 
 type SpeechBubbleProps = {
-  text: string
+  text?: string
+  children?: ReactNode
   large?: boolean
   /** Max width in px, or a CSS length */
   maxWidth?: number | string
@@ -12,6 +14,7 @@ type SpeechBubbleProps = {
 /** Rounded chat bubble with a centered directional tail. */
 export default function SpeechBubble({
   text,
+  children,
   large = false,
   maxWidth,
   tail = 'bottom',
@@ -41,6 +44,10 @@ export default function SpeechBubble({
         pointerEvents: 'none',
         whiteSpace: 'normal',
         wordBreak: 'break-word',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 0.75,
         '&::after': {
           content: '""',
           position: 'absolute',
@@ -86,7 +93,7 @@ export default function SpeechBubble({
         },
       }}
     >
-      {text}
+      {children ?? text}
     </Box>
   )
 }

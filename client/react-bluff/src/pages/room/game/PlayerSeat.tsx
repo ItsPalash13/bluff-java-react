@@ -12,6 +12,28 @@ import type { GamePlayer } from '../../../types'
 import { useIsPhoneLayout } from './handFan'
 import type { SeatOffset } from './seatLayout'
 
+const DEFAULT_TURN_SECONDS = 30
+
+export type ClaimBubbleInfo = {
+  count: number
+  rankLabel: string
+  /** Red or blue chip fill (picked randomly per claim). */
+  chipColor?: string
+}
+
+const CLAIM_CHIP_RED = '#c62828'
+const CLAIM_CHIP_BLUE = '#1e4f8c'
+
+/** Stable random red/blue for a claim (seed so it doesn’t flicker each render). */
+export function claimRankChipColor(seed: string | number | null | undefined): string {
+  const text = String(seed ?? '')
+  let hash = 0
+  for (let i = 0; i < text.length; i += 1) {
+    hash = (hash * 31 + text.charCodeAt(i)) | 0
+  }
+  return (hash & 1) === 0 ? CLAIM_CHIP_RED : CLAIM_CHIP_BLUE
+}
+
 type PlayerSeatProps = {
   player: GamePlayer
   offset?: SeatOffset
@@ -21,16 +43,60 @@ type PlayerSeatProps = {
   isPendingOut?: boolean
   size?: 'normal' | 'large'
   className?: string
-  /** Face-down card art used under the hand-count number. */
+  /** Face-down card art used under the hand-count / claim number. */
   cardBackUrl?: string | null
   /** Prefix for the count badge (e.g. "+" for cards just played). */
   countPrefix?: string
+  /** When set with countPrefix, center of overlay card shows this rank (not +count). */
+  claimRankLabel?: string | null
+  /** Persistent claim dialog near this seat (from game state, not feed). */
+  claimBubble?: ClaimBubbleInfo | null
+  /** Seconds left on this player's turn; draws a clock ring when isTurn. */
+  turnSecondsLeft?: number | null
+  turnSecondsTotal?: number
   /** Short-lived chat line shown near the seat. */
   speech?: string | null
   /** Bubble opens away from the table edge so it is not clipped. */
   speechSide?: 'above' | 'below'
   /** Extra control rendered to the right of the seat (e.g. Declare). */
   trailing?: ReactNode
+}
+
+/** Yellow pie wedge over the avatar face (remaining time), not a thin outer ring. */
+function TurnClockPie({
+  secondsLeft,
+  secondsTotal,
+}: {
+  secondsLeft: number
+  secondsTotal: number
+}) {
+  const total = Math.max(1, secondsTotal)
+  const ratio = Math.max(0, Math.min(1, secondsLeft / total))
+  const pct = ratio * 100
+  const urgent = secondsLeft <= 5
+  // Soft in the center, brighter toward the rim (outward glow).
+  const disc = urgent
+    ? 'radial-gradient(circle, rgb(255 90 90 / 25%) 0%, rgb(255 60 60 / 70%) 55%, rgb(255 40 40 / 95%) 100%)'
+    : 'radial-gradient(circle, rgb(255 230 90 / 28%) 0%, rgb(255 210 40 / 75%) 55%, rgb(255 190 0 / 98%) 100%)'
+  const pieMask = `conic-gradient(#000 0 ${pct}%, transparent ${pct}% 100%)`
+  return (
+    <Box
+      aria-hidden
+      sx={{
+        position: 'absolute',
+        inset: 0,
+        zIndex: 4,
+        borderRadius: '50%',
+        pointerEvents: 'none',
+        background: disc,
+        WebkitMaskImage: pieMask,
+        maskImage: pieMask,
+        boxShadow: urgent
+          ? '0 0 14px rgb(255 70 70 / 55%)'
+          : '0 0 16px rgb(255 200 40 / 60%)',
+      }}
+    />
+  )
 }
 
 export default function PlayerSeat({
@@ -44,6 +110,10 @@ export default function PlayerSeat({
   className = '',
   cardBackUrl,
   countPrefix = '',
+  claimRankLabel = null,
+  claimBubble = null,
+  turnSecondsLeft = null,
+  turnSecondsTotal = DEFAULT_TURN_SECONDS,
   speech,
   speechSide = 'above',
   trailing,
@@ -51,7 +121,9 @@ export default function PlayerSeat({
   const isPhone = useIsPhoneLayout()
   const label = player.displayName || `${player.actorType}:${player.actorId}`
   const portrait = avatarUrl(player.avatarImageId)
-  const countText = `${countPrefix}${player.cardCount ?? 0}`
+  const playedCount = player.cardCount ?? 0
+  const overlayClaim = Boolean(countPrefix) && Boolean(claimRankLabel)
+  const centerText = overlayClaim ? claimRankLabel! : `${countPrefix}${playedCount}`
   const out = player.status === 'OUT'
   const disconnected = player.status === 'DISCONNECTED'
   const online = usePresenceOnline(!disconnected)
@@ -85,14 +157,24 @@ export default function PlayerSeat({
   const overlayCount = Boolean(countPrefix)
   const overlayW = isPhone ? 22 : 26
   const overlayH = isPhone ? 30 : 36
+  const showTurnRing = isTurn && turnSecondsLeft != null
+
   const countBadge = (
     <Box
       className={overlayCount ? 'player-seat__count player-seat__count--overlay' : 'player-seat__count'}
-      title={overlayCount ? 'Cards just played' : 'Cards in hand'}
+      title={
+        overlayClaim
+          ? `Claiming ${claimRankLabel}, +${playedCount} played`
+          : overlayCount
+            ? 'Cards just played'
+            : 'Cards in hand'
+      }
       aria-label={
-        overlayCount
-          ? `${countText} cards played`
-          : `${player.cardCount ?? 0} cards in hand`
+        overlayClaim
+          ? `Claim ${claimRankLabel}, ${playedCount} cards played`
+          : overlayCount
+            ? `+${playedCount} cards played`
+            : `${playedCount} cards in hand`
       }
       sx={{
         position: overlayCount ? 'absolute' : 'relative',
@@ -110,7 +192,7 @@ export default function PlayerSeat({
               flexShrink: 0,
             }),
         borderRadius: 0,
-        overflow: 'hidden',
+        overflow: 'visible',
         border: cardBackUrl ? 'none' : '2px solid #0d2a4d',
         boxShadow: cardBackUrl
           ? '0 2px 6px rgb(0 0 0 / 45%)'
@@ -119,51 +201,123 @@ export default function PlayerSeat({
         pointerEvents: 'none',
       }}
     >
-      {cardBackUrl ? (
-        <Box
-          component="img"
-          src={cardBackUrl}
-          alt=""
-          draggable={false}
-          sx={{
-            position: 'absolute',
-            inset: 0,
-            width: '100%',
-            height: '100%',
-            objectFit: 'contain',
-            imageRendering: 'pixelated',
-            pointerEvents: 'none',
-          }}
-        />
-      ) : null}
-      <Typography
-        component="span"
+      <Box
         sx={{
           position: 'absolute',
           inset: 0,
-          zIndex: 1,
-          display: 'grid',
-          placeItems: 'center',
-          fontWeight: 900,
-          fontSize: overlayCount
-            ? isPhone
-              ? '0.55rem'
-              : '0.62rem'
-            : size === 'large'
-              ? '1rem'
-              : isPhone
-                ? '0.75rem'
-                : '0.85rem',
-          lineHeight: 1,
-          color: '#f6efe4',
-          textShadow:
-            '0 1px 0 rgb(0 0 0 / 85%), 0 0 6px rgb(0 0 0 / 75%), 0 0 2px rgb(0 0 0 / 90%)',
+          overflow: 'hidden',
+          borderRadius: 0,
         }}
       >
-        {countText}
-      </Typography>
+        {cardBackUrl ? (
+          <Box
+            component="img"
+            src={cardBackUrl}
+            alt=""
+            draggable={false}
+            sx={{
+              position: 'absolute',
+              inset: 0,
+              width: '100%',
+              height: '100%',
+              objectFit: 'contain',
+              imageRendering: 'pixelated',
+              pointerEvents: 'none',
+            }}
+          />
+        ) : null}
+        <Typography
+          component="span"
+          sx={{
+            position: 'absolute',
+            inset: 0,
+            zIndex: 1,
+            display: 'grid',
+            placeItems: 'center',
+            fontWeight: 900,
+            fontSize: overlayCount
+              ? isPhone
+                ? '0.55rem'
+                : '0.62rem'
+              : size === 'large'
+                ? '1rem'
+                : isPhone
+                  ? '0.75rem'
+                  : '0.85rem',
+            lineHeight: 1,
+            color: '#f6efe4',
+            textShadow:
+              '0 1px 0 rgb(0 0 0 / 85%), 0 0 6px rgb(0 0 0 / 75%), 0 0 2px rgb(0 0 0 / 90%)',
+          }}
+        >
+          {centerText}
+        </Typography>
+      </Box>
+      {overlayClaim ? (
+        <Box
+          sx={{
+            position: 'absolute',
+            top: -6,
+            right: -8,
+            zIndex: 2,
+            minWidth: 18,
+            height: 16,
+            px: 0.35,
+            borderRadius: 999,
+            bgcolor: '#1a1210',
+            border: '1.5px solid #f6efe4',
+            display: 'grid',
+            placeItems: 'center',
+            boxShadow: '0 2px 4px rgb(0 0 0 / 45%)',
+          }}
+        >
+          <Typography
+            component="span"
+            sx={{
+              fontSize: '0.55rem',
+              fontWeight: 900,
+              lineHeight: 1,
+              color: '#f6efe4',
+            }}
+          >
+            +{playedCount}
+          </Typography>
+        </Box>
+      ) : null}
     </Box>
   )
+
+  const claimDialog =
+    claimBubble && claimBubble.count > 0 ? (
+      <SpeechBubble
+        large={size === 'large'}
+        tail={speechSide === 'below' ? 'top' : 'bottom'}
+        maxWidth={size === 'large' ? 260 : 200}
+      >
+        <Box component="span" sx={{ whiteSpace: 'nowrap' }}>
+          Bluff of {claimBubble.count}
+        </Box>
+        <Box
+          component="span"
+          sx={{
+            display: 'inline-grid',
+            placeItems: 'center',
+            minWidth: 22,
+            height: 22,
+            px: 0.4,
+            borderRadius: 0.6,
+            bgcolor: claimBubble.chipColor || CLAIM_CHIP_RED,
+            color: '#fff',
+            fontWeight: 900,
+            fontSize: '0.75rem',
+            lineHeight: 1,
+            boxShadow: '0 1px 0 rgb(0 0 0 / 35%)',
+          }}
+        >
+          {claimBubble.rankLabel}
+        </Box>
+      </SpeechBubble>
+    ) : null
 
   return (
     <Stack
@@ -196,7 +350,7 @@ export default function PlayerSeat({
         }}
       >
         {overlayCount ? countBadge : null}
-        {speech ? (
+        {claimDialog ? (
           <Box
             sx={{
               position: 'absolute',
@@ -208,14 +362,26 @@ export default function PlayerSeat({
               display: 'flex',
               justifyContent: 'center',
               ...(speechSide === 'below'
-                ? {
-                    // Sit under name plate, centered on the avatar
-                    top: 'calc(100% + 10px)',
-                  }
-                : {
-                    bottom: '100%',
-                    mb: 0.25,
-                  }),
+                ? { top: 'calc(100% + 10px)' }
+                : { bottom: '100%', mb: 0.25 }),
+            }}
+          >
+            {claimDialog}
+          </Box>
+        ) : speech ? (
+          <Box
+            sx={{
+              position: 'absolute',
+              left: '50%',
+              zIndex: 12,
+              width: 'max-content',
+              maxWidth: size === 'large' ? 280 : 220,
+              transform: 'translateX(-50%)',
+              display: 'flex',
+              justifyContent: 'center',
+              ...(speechSide === 'below'
+                ? { top: 'calc(100% + 10px)' }
+                : { bottom: '100%', mb: 0.25 }),
             }}
           >
             <SpeechBubble
@@ -239,6 +405,12 @@ export default function PlayerSeat({
               filter: 'drop-shadow(0 1px 2px rgb(0 0 0 / 65%))',
               pointerEvents: 'none',
             }}
+          />
+        ) : null}
+        {showTurnRing ? (
+          <TurnClockPie
+            secondsLeft={turnSecondsLeft!}
+            secondsTotal={turnSecondsTotal}
           />
         ) : null}
         <Avatar
@@ -275,7 +447,8 @@ export default function PlayerSeat({
             position: 'absolute',
             left: '50%',
             bottom: -5,
-            zIndex: 2,
+            // Above the yellow pie fill so the name stays readable.
+            zIndex: 6,
             transform: 'translateX(-50%)',
             px: size === 'large' ? 0.85 : 0.55,
             py: 0.15,
@@ -293,7 +466,7 @@ export default function PlayerSeat({
         >
           {label}
         </Typography>
-        {statusLabel ? (
+        {statusLabel && statusLabel !== 'Turn' ? (
           <Typography
             component="div"
             noWrap
@@ -301,23 +474,16 @@ export default function PlayerSeat({
               position: 'absolute',
               left: '50%',
               bottom: -22,
-              zIndex: 2,
+              zIndex: 6,
               transform: 'translateX(-50%)',
               px: 0.75,
               py: 0.15,
               borderRadius: 0.5,
-              bgcolor:
-                statusLabel === 'Turn'
-                  ? 'color-mix(in srgb, var(--gt-accent) 88%, #1a1210)'
-                  : 'rgb(246 239 228 / 88%)',
-              color: statusLabel === 'Turn' ? '#1a1210' : '#5a4030',
+              bgcolor: 'rgb(246 239 228 / 88%)',
+              color: '#5a4030',
               fontSize: '0.6rem',
               fontWeight: 700,
               whiteSpace: 'nowrap',
-              boxShadow:
-                statusLabel === 'Turn'
-                  ? '0 0 8px color-mix(in srgb, var(--gt-accent) 55%, transparent)'
-                  : 'none',
             }}
           >
             {statusLabel}

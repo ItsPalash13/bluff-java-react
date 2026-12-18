@@ -268,11 +268,15 @@ export function useRoomSession() {
       }
 
       // Chat / action notices must not be filtered by room revision (feed events omit it).
-      if (event.type === 'FEED_ITEM_ADDED' || event.type === 'FEED_SYSTEM_ITEM') {
+      // User chat bubbles off while chat compose is disabled; keep system notices.
+      if (event.type === 'FEED_ITEM_ADDED') {
+        return
+      }
+      if (event.type === 'FEED_SYSTEM_ITEM') {
         showPlayerSpeech({
           id: event.messageId || `feed-${Date.now()}`,
           roomCode: event.roomCode,
-          kind: event.kind || (event.type === 'FEED_SYSTEM_ITEM' ? 'system' : 'user'),
+          kind: event.kind || 'system',
           actorType: event.actorType,
           actorId: event.actorId,
           displayName: event.displayName,

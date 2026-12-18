@@ -60,11 +60,6 @@ export default function CardPile({ count, theme }: CardPileProps) {
           })
         )}
       </div>
-      {!empty ? (
-        <div className="card-pile__badge">
-          <span className="card-pile__count">{count}</span>
-        </div>
-      ) : null}
     </div>
   )
 }

@@ -47,7 +47,7 @@ import {
   seatedMembers,
 } from '../roomRules'
 import { getComposePortalHost } from '../composePortalHost'
-import RoomChatCompose from './RoomChatCompose'
+// import RoomChatCompose from './RoomChatCompose'
 import RoomInfoPanel from './RoomInfoPanel'
 
 const screenLayoutSx = {
@@ -104,8 +104,9 @@ export default function RoomLobby({
   onRemoveMember,
   onUpdateProfile,
   onStartGame,
-  onSpeechSent,
+  onSpeechSent: _onSpeechSent,
 }: RoomLobbyProps) {
+  void _onSpeechSent
   const { theme } = useGameTheme()
   const screenSx = { ...themeSurfaceSx(theme, 'room'), ...screenLayoutSx }
   const widePaperSx = themePanelSx(theme, { wide: true })
@@ -125,7 +126,7 @@ export default function RoomLobby({
     : null
   const [cardsPerPlayer, setCardsPerPlayer] = useState(MIN_CARDS_PER_PLAYER)
   const [linkCopied, setLinkCopied] = useState(false)
-  const [composeOpen, setComposeOpen] = useState(false)
+  // const [composeOpen, setComposeOpen] = useState(false)
   const [editingLook, setEditingLook] = useState(false)
   const [nameDraft, setNameDraft] = useState(
     () => myMembership?.displayName || getDisplayName() || '',
@@ -557,12 +558,14 @@ export default function RoomLobby({
         </Stack>
       </Paper>
 
+      {/* Chat compose disabled for now.
       <RoomChatCompose
         variant="lobby"
         onSpeechSent={onSpeechSent}
         onComposeOpenChange={setComposeOpen}
       />
-      <ToastStack toasts={toasts} composeOpen={composeOpen} />
+      */}
+      <ToastStack toasts={toasts} composeOpen={false} />
     </Box>
   )
 }
