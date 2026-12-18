@@ -55,10 +55,8 @@ src/pages/room/game/ChallengeResultPopup.tsx
 Realtime
 --------
 src/ws/roomSocket.ts
-  - RECONNECT_WINDOW_MS = 5000ms
-    Sliding window for reconnect flapping detection (with MAX_ROOM_RECONNECTS_IN_WINDOW).
-  - Reconnect backoff: min(1000 * 2^(attempt-1), 15000ms) + 0–400ms jitter
-    Delay before each reconnect attempt (absolute ceiling MAX_ROOM_RECONNECT_ATTEMPTS).
+  - Reconnect delay: RECONNECT_DELAY_MS = 1000ms + 0–400ms jitter (RECONNECT_JITTER_MS)
+    Fixed wait before each reconnect attempt (absolute ceiling MAX_ROOM_RECONNECT_ATTEMPTS = 10).
   - VISIBILITY_FORCE_RECONNECT_MS = 20000ms
     On document visibilitychange → visible: if socket not connected, or tab was hidden
     at least this long, force deactivate→activate (mobile freeze / zombie socket).

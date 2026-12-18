@@ -152,8 +152,7 @@ The UI stayed on **reconnecting** forever even though the drop itself was normal
 ### Solution (`roomSocket.ts`)
 
 1. Built-in stomp reconnect stays **off** (`reconnectDelay: 0`) so it cannot race our path.
-2. On `onWebSocketClose` → schedule reconnect with exponential backoff (+ jitter), capped
-   at 15s.
+2. On `onWebSocketClose` → schedule reconnect with a fixed 1s delay (+ 0–400ms jitter).
 3. Reconnect must **`deactivate({ force: true })` then `activate()`** — never `activate()`
    alone while still “active.”
 4. On success → re-`SUBSCRIBE` `/topic/rooms/{code}` and HTTP resync as before.
@@ -215,7 +214,7 @@ Do not treat server restart mid-test as a reconnect failure.
 | Dual detach (polite + hard) | Yes |
 | 30s room grace + cancel / isOnline re-check | Yes |
 | Client deactivate → activate reconnect | Yes |
-| Exponential backoff + status callbacks | Yes |
+| Fixed reconnect delay + jitter + status callbacks | Yes |
 | Game DISCONNECTED during grace | Yes |
 | Survive JVM restart | No (memory rooms/games) |
 | Multi-instance STOMP relay | No (see deployment doc) |

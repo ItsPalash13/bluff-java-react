@@ -2,12 +2,12 @@ import { Client, type StompSubscription } from '@stomp/stompjs'
 import { wsUrl } from '../config'
 import type { RoomEvent, RoomMember, SocketStatus } from '../types'
 
-/** Give up after this many reconnect starts inside {@link RECONNECT_WINDOW_MS}. */
-export const MAX_ROOM_RECONNECTS_IN_WINDOW = 3
-/** Sliding window for reconnect flapping detection. */
-export const RECONNECT_WINDOW_MS = 5000
-/** Absolute ceiling across a long outage (resets only when the socket is closed). */
+/** Absolute ceiling across a long outage (resets after a successful connect). */
 export const MAX_ROOM_RECONNECT_ATTEMPTS = 10
+/** Fixed wait before each reconnect try. */
+export const RECONNECT_DELAY_MS = 1000
+/** Extra random wait so clients do not retry in lockstep. */
+export const RECONNECT_JITTER_MS = 400
 /**
  * After the tab was hidden at least this long, force reconnect on wake even if
  * STOMP still reports connected (mobile freeze / zombie socket).
@@ -81,7 +81,7 @@ function classifyRoomDenial(
 }
 
 /**
- * Subscribe to room realtime events with reconnect + exponential backoff.
+ * Subscribe to room realtime events with reconnect + fixed delay and jitter.
  *
  * Important: after an unexpected WebSocket drop, @stomp/stompjs keeps `client.active === true`
  * when `reconnectDelay` is 0. Calling `activate()` again is a no-op ("Already active"),
@@ -98,7 +98,6 @@ export function subscribeToRoom(
   let timer: ReturnType<typeof setTimeout> | null = null
   let reconnecting = false
   let fatalReported = false
-  let reconnectStarts: number[] = []
   /** When the document last became hidden; used for wake-up zombie detection. */
   let hiddenAt: number | null = null
 
@@ -210,21 +209,8 @@ export function subscribeToRoom(
     shutDownSocket()
   }
 
-  function tooManyReconnectsInWindow() {
-    const now = Date.now()
-    reconnectStarts = reconnectStarts.filter((t) => now - t <= RECONNECT_WINDOW_MS)
-    reconnectStarts.push(now)
-    return reconnectStarts.length > MAX_ROOM_RECONNECTS_IN_WINDOW
-  }
-
   function scheduleReconnect() {
     if (closed || timer || reconnecting) {
-      return
-    }
-    if (tooManyReconnectsInWindow()) {
-      giveUp(
-        `Lost connection after more than ${MAX_ROOM_RECONNECTS_IN_WINDOW} reconnects in ${RECONNECT_WINDOW_MS / 1000}s`,
-      )
       return
     }
     attempt += 1
@@ -232,8 +218,8 @@ export function subscribeToRoom(
       giveUp(`Lost connection after ${MAX_ROOM_RECONNECT_ATTEMPTS} reconnect attempts`)
       return
     }
-    const delay = Math.min(1000 * 2 ** (attempt - 1), 15000)
-    const jitter = Math.floor(Math.random() * 400)
+    const delay = RECONNECT_DELAY_MS
+    const jitter = Math.floor(Math.random() * RECONNECT_JITTER_MS)
     onStatus?.('reconnecting')
     timer = setTimeout(() => {
       timer = null
