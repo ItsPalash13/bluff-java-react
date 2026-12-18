@@ -14,6 +14,10 @@ import type { SeatOffset } from './seatLayout'
 
 type BubbleAlign = 'left' | 'right' | 'center'
 
+type BubblePlacement =
+  | { mode: 'stack'; side: 'above' | 'below'; align: BubbleAlign }
+  | { mode: 'beside'; side: 'left' | 'right' }
+
 /** Visual half of the viewport (works with portrait CSS-rotate). */
 function alignFromViewport(el: HTMLElement | null): BubbleAlign {
   if (!el) return 'center'
@@ -22,6 +26,22 @@ function alignFromViewport(el: HTMLElement | null): BubbleAlign {
   const viewMid = window.innerWidth / 2
   if (Math.abs(mid - viewMid) < 48) return 'center'
   return mid < viewMid ? 'left' : 'right'
+}
+
+/**
+ * Phone opponents: park the bubble beside the seat (not down into the pile).
+ * Left seat opens right; right seat opens left; middle/top opens right.
+ */
+function phoneOpponentPlacement(offset: SeatOffset | undefined): BubblePlacement | null {
+  if (!offset?.left) return null
+  const leftPct = Number.parseFloat(offset.left)
+  if (Number.isNaN(leftPct)) return null
+  // Top / middle of the arc → open right, not down into the cards.
+  if (Math.abs(leftPct - 50) < 10) {
+    return { mode: 'beside', side: 'right' }
+  }
+  // Left player → open right; right player → open left.
+  return { mode: 'beside', side: leftPct < 50 ? 'right' : 'left' }
 }
 
 const DEFAULT_TURN_SECONDS = 30
@@ -183,6 +203,9 @@ export default function PlayerSeat({
   const overlayH = isPhone ? 30 : 36
   const showTurnRing = isTurn && turnSecondsLeft != null
   const showBubble = Boolean(visibleClaim?.count) || Boolean(speech)
+  const phoneBeside =
+    isPhone && !isSelf && speechSide === 'below' ? phoneOpponentPlacement(offset) : null
+  const compactBubble = Boolean(phoneBeside) || (isPhone && !isSelf)
 
   useEffect(() => {
     if (!isSelf) {
@@ -199,6 +222,7 @@ export default function PlayerSeat({
   }, [isSelf, claimKey])
 
   useLayoutEffect(() => {
+    if (phoneBeside) return
     const el = avatarWrapRef.current
     if (!el) return
     const sync = () => setBubbleAlign(alignFromViewport(el))
@@ -212,7 +236,47 @@ export default function PlayerSeat({
       window.removeEventListener('resize', sync)
       window.removeEventListener('orientationchange', sync)
     }
-  }, [offset?.left, offset?.top, showBubble, isPhone])
+  }, [offset?.left, offset?.top, showBubble, isPhone, phoneBeside])
+
+  const bubbleWrapSx = phoneBeside
+    ? {
+        position: 'absolute' as const,
+        zIndex: 12,
+        width: 'max-content' as const,
+        maxWidth: 168,
+        overflow: 'visible' as const,
+        display: 'flex',
+        top: '50%',
+        ...(phoneBeside.side === 'right'
+          ? { left: '100%', transform: 'translate(6px, -50%)', justifyContent: 'flex-start' }
+          : { right: '100%', transform: 'translate(-6px, -50%)', justifyContent: 'flex-end' }),
+      }
+    : {
+        position: 'absolute' as const,
+        zIndex: 12,
+        width: 'max-content' as const,
+        maxWidth: size === 'large' ? 320 : isPhone ? 200 : 280,
+        overflow: 'visible' as const,
+        display: 'flex',
+        ...(bubbleAlign === 'left'
+          ? { left: '50%', transform: 'translateX(-24px)', justifyContent: 'flex-start' }
+          : bubbleAlign === 'right'
+            ? { right: '50%', transform: 'translateX(24px)', justifyContent: 'flex-end' }
+            : { left: '50%', transform: 'translateX(-50%)', justifyContent: 'center' }),
+        ...(speechSide === 'below'
+          ? { top: 'calc(100% + 10px)' }
+          : { bottom: '100%', mb: 0.25 }),
+      }
+
+  const bubbleTail = phoneBeside
+    ? phoneBeside.side === 'right'
+      ? ('left' as const)
+      : ('right' as const)
+    : speechSide === 'below'
+      ? ('top' as const)
+      : ('bottom' as const)
+
+  const bubbleTailAlign = phoneBeside ? ('center' as const) : bubbleAlign
 
   const countBadge = (
     <Box
@@ -345,10 +409,11 @@ export default function PlayerSeat({
   const claimDialog =
     visibleClaim && visibleClaim.count > 0 ? (
       <SpeechBubble
-        large={size === 'large'}
-        tail={speechSide === 'below' ? 'top' : 'bottom'}
-        tailAlign={bubbleAlign}
-        maxWidth={size === 'large' ? 320 : 280}
+        large={size === 'large' && !compactBubble}
+        compact={compactBubble}
+        tail={bubbleTail}
+        tailAlign={bubbleTailAlign}
+        maxWidth={compactBubble ? 168 : size === 'large' ? 320 : 280}
       >
         <Box component="span">
           Bluff of {visibleClaim.count}
@@ -358,14 +423,18 @@ export default function PlayerSeat({
           sx={{
             display: 'inline-grid',
             placeItems: 'center',
-            minWidth: 24,
-            height: 24,
-            px: 0.55,
+            minWidth: compactBubble ? 18 : 24,
+            height: compactBubble ? 18 : 24,
+            px: compactBubble ? 0.35 : 0.55,
             borderRadius: 0.6,
             bgcolor: visibleClaim.chipColor || CLAIM_CHIP_RED,
             color: '#fff',
             fontWeight: 900,
-            fontSize: visibleClaim.rankLabel.length > 1 ? '0.7rem' : '0.8rem',
+            fontSize: compactBubble
+              ? '0.62rem'
+              : visibleClaim.rankLabel.length > 1
+                ? '0.7rem'
+                : '0.8rem',
             lineHeight: 1,
             boxShadow: '0 1px 0 rgb(0 0 0 / 35%)',
           }}
@@ -408,51 +477,16 @@ export default function PlayerSeat({
       >
         {overlayCount ? countBadge : null}
         {claimDialog ? (
-          <Box
-            sx={{
-              position: 'absolute',
-              zIndex: 12,
-              width: 'max-content',
-              maxWidth: size === 'large' ? 320 : 280,
-              overflow: 'visible',
-              display: 'flex',
-              // Pin the tail side to the avatar center; body opens inward.
-              ...(bubbleAlign === 'left'
-                ? { left: '50%', transform: 'translateX(-24px)', justifyContent: 'flex-start' }
-                : bubbleAlign === 'right'
-                  ? { right: '50%', transform: 'translateX(24px)', justifyContent: 'flex-end' }
-                  : { left: '50%', transform: 'translateX(-50%)', justifyContent: 'center' }),
-              ...(speechSide === 'below'
-                ? { top: 'calc(100% + 10px)' }
-                : { bottom: '100%', mb: 0.25 }),
-            }}
-          >
-            {claimDialog}
-          </Box>
+          <Box sx={bubbleWrapSx}>{claimDialog}</Box>
         ) : speech ? (
-          <Box
-            sx={{
-              position: 'absolute',
-              zIndex: 12,
-              width: 'max-content',
-              maxWidth: size === 'large' ? 320 : 280,
-              overflow: 'visible',
-              display: 'flex',
-              ...(bubbleAlign === 'left'
-                ? { left: '50%', transform: 'translateX(-24px)', justifyContent: 'flex-start' }
-                : bubbleAlign === 'right'
-                  ? { right: '50%', transform: 'translateX(24px)', justifyContent: 'flex-end' }
-                  : { left: '50%', transform: 'translateX(-50%)', justifyContent: 'center' }),
-              ...(speechSide === 'below'
-                ? { top: 'calc(100% + 10px)' }
-                : { bottom: '100%', mb: 0.25 }),
-            }}
-          >
+          <Box sx={bubbleWrapSx}>
             <SpeechBubble
               text={speech}
-              large={size === 'large'}
-              tail={speechSide === 'below' ? 'top' : 'bottom'}
-              tailAlign={bubbleAlign}
+              large={size === 'large' && !compactBubble}
+              compact={compactBubble}
+              tail={bubbleTail}
+              tailAlign={bubbleTailAlign}
+              maxWidth={compactBubble ? 168 : size === 'large' ? 320 : 280}
             />
           </Box>
         ) : null}
