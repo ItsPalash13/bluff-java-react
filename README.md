@@ -11,6 +11,9 @@ Product language lives in [GLOSSARY.md](GLOSSARY.md).
 
 ## Features
 
+<img width="1600" height="738" alt="WhatsApp Image 2026-12-19 at 11 05 08" src="https://github.com/user-attachments/assets/fac8042b-e58d-4990-984e-ccc603333fde" />
+
+
 - **Guest or account play** — Join as an anonymous visitor with a name and avatar, or sign up and keep a list of your rooms.
 - **Shareable rooms** — Create a table, copy a 6-character room code or invite link, and join as a player or spectator. Up to 4 players per table.
 - **Host controls** — Lock the table, remove members, pick hand size, and deal when everyone is online.
